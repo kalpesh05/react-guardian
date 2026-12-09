@@ -1,11 +1,14 @@
 import { ReactNode, ComponentType } from 'react';
 
 // Core error types
+export type GuardianErrorCategory = 'chunk-load' | 'network' | 'hydration' | 'render';
+
 export interface GuardianError {
   message: string;
   stack?: string;
   componentStack?: string;
   errorBoundary?: string;
+  category?: GuardianErrorCategory;
   timestamp: number;
   userId?: string;
   sessionId?: string;
@@ -58,13 +61,21 @@ export interface GuardianContextValue {
   reportError: (error: GuardianError) => void;
   reportAnomaly: (anomaly: LayoutAnomaly) => void;
   triggerRecovery: (action: RecoveryAction) => void;
+  clearIssues?: () => void;
   isRecovering: boolean;
   errorCount: number;
   anomalyCount: number;
+  errors?: GuardianError[];
+  anomalies?: LayoutAnomaly[];
   lastError?: GuardianError;
   lastAnomaly?: LayoutAnomaly;
   autoCorrectCount: number;
   lastAutoCorrect?: AutoCorrectAction;
+}
+
+export interface GuardianDevOverlayProps {
+  enabled?: boolean;
+  position?: 'bottom-right' | 'bottom-left';
 }
 
 // Guardian provider props
@@ -89,6 +100,7 @@ export interface GuardianProviderProps {
   };
   autoCorrect?: {
     enabled?: boolean;
+    autoReload?: boolean;
     whitePageDetection?: {
       enabled?: boolean;
       threshold?: number;
@@ -116,8 +128,11 @@ export interface SmartBoundaryProps {
   fallback?: ComponentType<{ error: GuardianError; retry: () => void }>;
   onError?: (error: GuardianError) => void;
   onRecovery?: (action: RecoveryAction) => void;
+  onReset?: () => void;
+  resetKeys?: Array<string | number | boolean | null | undefined>;
   isolate?: boolean;
   name?: string;
+  showAIPrompt?: boolean;
 }
 
 // Layout watcher configuration
@@ -184,6 +199,7 @@ export interface AutofixConfig {
 // Auto-correct types
 export interface AutoCorrectConfig {
   enabled: boolean;
+  autoReload?: boolean;
   whitePageDetection: {
     enabled: boolean;
     threshold: number;

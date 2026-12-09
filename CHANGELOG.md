@@ -7,7 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-09
+
 ### Added
+- `'use client';` directive across client components, hooks, and built bundles for Next.js App Router compatibility
+- Subpath exports `react-safeguard/monitoring` (`dist/monitoring.{js,esm.js,d.ts}`) and `react-safeguard/dev` (`dist/dev.{js,esm.js,d.ts}`) in `package.json` `exports` map
+- Convenience wrappers `SafeSection` (alias of `SmartBoundary`) and `withGuardian(Component, providerProps?)`
+- 1-click **"Copy AI Fix Prompt"** button on `SmartBoundary` default fallback (`showAIPrompt` prop, `formatAIPrompt()` helper)
+- Error classification (`classifyError` → `chunk-load`, `network`, `hydration`, `render`) and rapid-crash circuit breaker (`3` crashes in `5s`) in `SmartBoundary`
+- Dev-only floating **Guardian Pill** inspector (`GuardianDevOverlay`) with "Copy for AI" and "Clear" actions
+- `llms.txt` AI-agent integration guide (shipped in npm package `files`)
+- SSR rendering (`renderToString`), `GuardianDevOverlay`, circuit breaker, and `autoReload: false` tests
+
+### Changed
+- Switched TypeScript JSX transform to classic `React.createElement` (`"jsx": "react"`) to remove `react/jsx-runtime` dependency and support React `>=16.8.0` (16.8 through 19+)
+- Gated `AutoCorrect` page reloads and fallback injection behind explicit `autoReload: true` (defaults to `false`)
+- Normalized `repository.url` in `package.json` (`git+https://...`)
+- Revamped `README.md` with AI-era highlights, feature comparison, 10-second Quick Start, and Next.js App Router / Pages Router setup
+
+## [1.1.0] - 2026-12-09
+
+### Added
+- `resetKeys` and `onReset` props on `SmartBoundary` for declarative error-boundary recovery
+- `useOptionalGuardianContext` so `SmartBoundary` automatically reports to `GuardianProvider` when present and still works standalone
+- Unit and integration tests for `SmartBoundary`, `Reporter`, and `AutoCorrect`
+
+### Fixed
+- Prevented `GuardianProvider` from recreating `Reporter`, `LayoutWatcher`, `RecoveryEngine`, and `AutoCorrect` on every render and stopped `Reporter` interval on unmount
+- Dispatched `END_RECOVERY` when `triggerRecovery` completes
+- Disconnected `MutationObserver` and `ResizeObserver` in `AutoCorrect.stop()`
+- Added 30s `sessionStorage` reload cooldowns in `SmartBoundary` and `AutoCorrect` to prevent infinite reload loops
+- Added SSR guards (`typeof window`, `typeof document`, `typeof navigator`) across runtime modules
+- Replaced deprecated `rollup-plugin-terser` with `@rollup/plugin-terser` for Rollup 4 compatibility
+
+### Changed
+- Made `layoutWatcher` and `autoCorrect` opt-in (`enabled: false` by default) and scoped default `layoutWatcher.selectors` to `['#root', '#app', 'main']`
+- Replaced destructive DOM/CSS overrides in `AutoCorrect` with non-destructive diagnostic events
 - Initial release of React Guardian
 - Smart error boundaries with recovery strategies
 - Automatic layout monitoring and anomaly detection

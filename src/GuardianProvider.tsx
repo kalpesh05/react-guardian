@@ -1,18 +1,19 @@
-import React, { createContext, useContext, useReducer, useEffect, useCallback } from 'react';
+'use client';
+
+import React, { createContext, useContext, useReducer, useEffect, useCallback, useRef } from 'react';
 import { 
   GuardianContextValue, 
   GuardianProviderProps, 
   GuardianError, 
   LayoutAnomaly, 
   RecoveryAction,
-  // GuardianEvent,
-  // AutoCorrectConfig,
   AutoCorrectAction
 } from './types';
 import { Reporter } from './Reporter';
 import { LayoutWatcher } from './LayoutWatcher';
 import { RecoveryEngine } from './RecoveryEngine';
 import { AutoCorrect } from './AutoCorrect';
+import { SmartBoundary } from './SmartBoundary';
 
 // Initial state
 interface GuardianState {
@@ -106,102 +107,148 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
   onAutoCorrect
 }) => {
   const [state, dispatch] = useReducer(guardianReducer, initialState);
-  
-  // Initialize services
-  const reporterInstance = new Reporter(reporter);
-  const layoutWatcherInstance = new LayoutWatcher({
-    enabled: layoutWatcher?.enabled ?? true,
-    interval: layoutWatcher?.interval ?? 1000,
-    selectors: layoutWatcher?.selectors ?? ['*'],
-    thresholds: {
-      overflow: layoutWatcher?.thresholds?.overflow ?? 0.1,
-      clipping: layoutWatcher?.thresholds?.clipping ?? 0.1,
-      positioning: layoutWatcher?.thresholds?.positioning ?? 0.1,
-    },
-    onAnomaly: (anomaly) => {
-      dispatch({ type: 'REPORT_ANOMALY', payload: anomaly });
-      onAnomaly?.(anomaly);
-    }
-  });
-  
-  const recoveryEngine = new RecoveryEngine({
-    enabled: recovery?.enabled ?? true,
-    strategies: recovery?.strategies ?? ['retry', 'fallback', 'reload'],
-    maxRetries: recovery?.maxRetries ?? 3,
-    fallbackComponent: recovery?.fallbackComponent,
-    onRecovery: (action) => {
-      dispatch({ type: 'START_RECOVERY', payload: action });
-      onRecovery?.(action);
-    }
-  });
 
-  // Initialize auto-correct
-  const autoCorrectInstance = new AutoCorrect({
-    enabled: autoCorrect?.enabled ?? true,
-    whitePageDetection: {
-      enabled: autoCorrect?.whitePageDetection?.enabled ?? true,
-      threshold: autoCorrect?.whitePageDetection?.threshold ?? 0.3,
-      checkInterval: autoCorrect?.whitePageDetection?.checkInterval ?? 5000
-    },
-    pageBreakDetection: {
-      enabled: autoCorrect?.pageBreakDetection?.enabled ?? true,
-      selectors: autoCorrect?.pageBreakDetection?.selectors ?? ['main', '.content', '#app'],
-      minHeight: autoCorrect?.pageBreakDetection?.minHeight ?? 100
-    },
-    visualHealing: {
-      enabled: autoCorrect?.visualHealing?.enabled ?? true,
-      strategies: autoCorrect?.visualHealing?.strategies ?? ['reload-component', 'fix-layout', 'inject-fallback']
-    },
-    onAutoCorrect: (action) => {
-      dispatch({ type: 'AUTO_CORRECT', payload: action });
-      onAutoCorrect?.(action);
+  // Keep latest callbacks in refs so long-lived service instances never hold stale closures
+  const callbacksRef = useRef({ onError, onAnomaly, onRecovery, onAutoCorrect });
+  callbacksRef.current = { onError, onAnomaly, onRecovery, onAutoCorrect };
+
+  // Lazily initialize services once per provider instance
+  const reporterRef = useRef<Reporter | null>(null);
+  if (!reporterRef.current) {
+    reporterRef.current = new Reporter(reporter);
+  }
+
+  const layoutWatcherRef = useRef<LayoutWatcher | null>(null);
+  if (!layoutWatcherRef.current) {
+    layoutWatcherRef.current = new LayoutWatcher({
+      enabled: layoutWatcher?.enabled ?? false,
+      interval: layoutWatcher?.interval ?? 1000,
+      selectors: layoutWatcher?.selectors ?? ['#root', '#app', 'main'],
+      thresholds: {
+        overflow: layoutWatcher?.thresholds?.overflow ?? 0.1,
+        clipping: layoutWatcher?.thresholds?.clipping ?? 0.1,
+        positioning: layoutWatcher?.thresholds?.positioning ?? 0.1,
+      },
+      onAnomaly: (anomaly) => {
+        dispatch({ type: 'REPORT_ANOMALY', payload: anomaly });
+        callbacksRef.current.onAnomaly?.(anomaly);
+      }
+    });
+  }
+
+  const recoveryEngineRef = useRef<RecoveryEngine | null>(null);
+  if (!recoveryEngineRef.current) {
+    recoveryEngineRef.current = new RecoveryEngine({
+      enabled: recovery?.enabled ?? true,
+      strategies: recovery?.strategies ?? ['retry', 'fallback', 'reload'],
+      maxRetries: recovery?.maxRetries ?? 3,
+      fallbackComponent: recovery?.fallbackComponent,
+      onRecovery: (action) => {
+        dispatch({ type: 'START_RECOVERY', payload: action });
+        callbacksRef.current.onRecovery?.(action);
+      }
+    });
+  }
+
+  const autoCorrectRef = useRef<AutoCorrect | null>(null);
+  if (!autoCorrectRef.current) {
+    autoCorrectRef.current = new AutoCorrect({
+      enabled: autoCorrect?.enabled ?? false,
+      whitePageDetection: {
+        enabled: autoCorrect?.whitePageDetection?.enabled ?? true,
+        threshold: autoCorrect?.whitePageDetection?.threshold ?? 0.3,
+        checkInterval: autoCorrect?.whitePageDetection?.checkInterval ?? 5000
+      },
+      pageBreakDetection: {
+        enabled: autoCorrect?.pageBreakDetection?.enabled ?? true,
+        selectors: autoCorrect?.pageBreakDetection?.selectors ?? ['main', '.content', '#app'],
+        minHeight: autoCorrect?.pageBreakDetection?.minHeight ?? 100
+      },
+      visualHealing: {
+        enabled: autoCorrect?.visualHealing?.enabled ?? false,
+        strategies: autoCorrect?.visualHealing?.strategies ?? ['inject-fallback']
+      },
+      onAutoCorrect: (action) => {
+        dispatch({ type: 'AUTO_CORRECT', payload: action });
+        callbacksRef.current.onAutoCorrect?.(action);
+      }
+    });
+  }
+
+  // Generate session ID safely (SSR & restricted storage safe)
+  const getSessionId = useCallback(() => {
+    if (typeof window === 'undefined') {
+      return 'ssr-session';
     }
-  });
+    try {
+      let sessionId = window.sessionStorage.getItem('guardian-session-id');
+      if (!sessionId) {
+        sessionId = `session_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+        window.sessionStorage.setItem('guardian-session-id', sessionId);
+      }
+      return sessionId;
+    } catch {
+      return `session_${Date.now()}`;
+    }
+  }, []);
 
   // Report error function
   const reportError = useCallback((error: GuardianError) => {
     const enhancedError: GuardianError = {
       ...error,
       timestamp: error.timestamp || Date.now(),
-      userAgent: error.userAgent || navigator.userAgent,
-      url: error.url || window.location.href,
+      userAgent: error.userAgent || (typeof navigator !== 'undefined' ? navigator.userAgent : undefined),
+      url: error.url || (typeof window !== 'undefined' ? window.location.href : undefined),
       sessionId: error.sessionId || getSessionId(),
     };
     
     dispatch({ type: 'REPORT_ERROR', payload: enhancedError });
-    reporterInstance.report(enhancedError);
-    onError?.(enhancedError);
-  }, [onError]);
+    reporterRef.current?.report(enhancedError);
+    callbacksRef.current.onError?.(enhancedError);
+  }, [getSessionId]);
 
   // Report anomaly function
   const reportAnomaly = useCallback((anomaly: LayoutAnomaly) => {
     dispatch({ type: 'REPORT_ANOMALY', payload: anomaly });
-    onAnomaly?.(anomaly);
-  }, [onAnomaly]);
+    callbacksRef.current.onAnomaly?.(anomaly);
+  }, []);
 
   // Trigger recovery function
   const triggerRecovery = useCallback((action: RecoveryAction) => {
-    recoveryEngine.execute(action);
+    const engine = recoveryEngineRef.current;
+    if (!engine) return;
+    Promise.resolve(engine.execute(action)).finally(() => {
+      dispatch({ type: 'END_RECOVERY' });
+    });
   }, []);
 
-  // Generate session ID
-  const getSessionId = useCallback(() => {
-    let sessionId = sessionStorage.getItem('guardian-session-id');
-    if (!sessionId) {
-      sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-      sessionStorage.setItem('guardian-session-id', sessionId);
-    }
-    return sessionId;
+  // Stop reporter on unmount to prevent timer leaks
+  useEffect(() => {
+    const instance = reporterRef.current;
+    return () => {
+      instance?.stop();
+    };
   }, []);
+
+  // Keep reporter config synced
+  useEffect(() => {
+    if (reporter) {
+      reporterRef.current?.updateConfig(reporter);
+    }
+  }, [reporter]);
 
   // Global error handler
   useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
     const handleGlobalError = (event: ErrorEvent) => {
       const error: GuardianError = {
         message: event.message,
         stack: event.error?.stack,
         timestamp: Date.now(),
-        userAgent: navigator.userAgent,
+        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
         url: window.location.href,
         sessionId: getSessionId(),
         metadata: {
@@ -218,7 +265,7 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
         message: `Unhandled Promise Rejection: ${event.reason}`,
         stack: event.reason?.stack,
         timestamp: Date.now(),
-        userAgent: navigator.userAgent,
+        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
         url: window.location.href,
         sessionId: getSessionId(),
         metadata: {
@@ -238,36 +285,53 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
     };
   }, [reportError, getSessionId]);
 
-  // Start layout watcher
+  // Start/stop layout watcher (opt-in: enabled === true)
   useEffect(() => {
-    if (layoutWatcher?.enabled !== false) {
-      layoutWatcherInstance.start();
+    const instance = layoutWatcherRef.current;
+    if (!instance) return;
+
+    if (layoutWatcher?.enabled === true) {
+      instance.start();
+    } else {
+      instance.stop();
     }
 
     return () => {
-      layoutWatcherInstance.stop();
+      instance.stop();
     };
   }, [layoutWatcher?.enabled]);
 
-  // Start auto-correct
+  // Start/stop auto-correct (opt-in: enabled === true)
   useEffect(() => {
-    if (autoCorrect?.enabled !== false) {
-      autoCorrectInstance.start();
+    const instance = autoCorrectRef.current;
+    if (!instance) return;
+
+    if (autoCorrect?.enabled === true) {
+      instance.start();
+    } else {
+      instance.stop();
     }
 
     return () => {
-      autoCorrectInstance.stop();
+      instance.stop();
     };
   }, [autoCorrect?.enabled]);
+
+  const clearIssues = useCallback(() => {
+    dispatch({ type: 'RESET_STATE' });
+  }, []);
 
   // Context value
   const contextValue: GuardianContextValue = {
     reportError,
     reportAnomaly,
     triggerRecovery,
+    clearIssues,
     isRecovering: state.isRecovering,
     errorCount: state.errorCount,
     anomalyCount: state.anomalyCount,
+    errors: state.errors,
+    anomalies: state.anomalies,
     lastError: state.lastError,
     lastAnomaly: state.lastAnomaly,
     autoCorrectCount: state.autoCorrectCount,
@@ -289,3 +353,28 @@ export const useGuardianContext = (): GuardianContextValue => {
   }
   return context;
 };
+
+// Optional hook for components that can work with or without GuardianProvider
+export const useOptionalGuardianContext = (): GuardianContextValue | null => {
+  return useContext(GuardianContext);
+};
+
+/**
+ * Convenience HOC that wraps a root component with GuardianProvider and a top-level SmartBoundary.
+ */
+export function withGuardian<P extends object>(
+  Component: React.ComponentType<P>,
+  providerProps?: Omit<GuardianProviderProps, 'children'>
+) {
+  const componentName = Component.displayName || Component.name || 'Component';
+  const WrappedComponent: React.FC<P> = (props) => (
+    <GuardianProvider {...providerProps}>
+      <SmartBoundary name={componentName}>
+        <Component {...props} />
+      </SmartBoundary>
+    </GuardianProvider>
+  );
+
+  WrappedComponent.displayName = `withGuardian(${componentName})`;
+  return WrappedComponent;
+}

@@ -16,20 +16,24 @@ global.MutationObserver = jest.fn().mockImplementation(() => ({
 // Mock fetch
 global.fetch = jest.fn();
 
-// Mock sessionStorage
-const sessionStorageMock = {
-  getItem: jest.fn(),
-  setItem: jest.fn(),
-  removeItem: jest.fn(),
-  clear: jest.fn(),
-};
-Object.defineProperty(window, 'sessionStorage', {
-  value: sessionStorageMock,
-});
+// Mock sessionStorage & performance only in browser-like (jsdom) environments
+if (typeof window !== 'undefined') {
+  const sessionStorageMock = {
+    getItem: jest.fn(),
+    setItem: jest.fn(),
+    removeItem: jest.fn(),
+    clear: jest.fn(),
+  };
+  Object.defineProperty(window, 'sessionStorage', {
+    value: sessionStorageMock,
+  });
 
-// Mock performance
-Object.defineProperty(window, 'performance', {
-  value: {
-    now: jest.fn(() => Date.now()),
-  },
-});
+  // Mock performance (keep configurable/writable for Jest fake timers)
+  Object.defineProperty(window, 'performance', {
+    writable: true,
+    configurable: true,
+    value: {
+      now: jest.fn(() => Date.now()),
+    },
+  });
+}

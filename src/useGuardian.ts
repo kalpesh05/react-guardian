@@ -1,3 +1,5 @@
+'use client';
+
 import { useCallback } from 'react';
 import { useGuardianContext } from './GuardianProvider';
 import { UseGuardianReturn, GuardianError, LayoutAnomaly, RecoveryAction } from './types';
@@ -15,8 +17,8 @@ export const useGuardian = (): UseGuardianReturn => {
       message: error.message || 'Unknown error',
       stack: error.stack,
       timestamp: error.timestamp || Date.now(),
-      userAgent: error.userAgent || navigator.userAgent,
-      url: error.url || window.location.href,
+      userAgent: error.userAgent || (typeof navigator !== 'undefined' ? navigator.userAgent : undefined),
+      url: error.url || (typeof window !== 'undefined' ? window.location.href : undefined),
       sessionId: error.sessionId || getSessionId(),
       userId: error.userId,
       componentStack: error.componentStack,
@@ -328,12 +330,19 @@ export const useAutoCorrect = () => {
 
 // Utility functions
 function getSessionId(): string {
-  let sessionId = sessionStorage.getItem('guardian-session-id');
-  if (!sessionId) {
-    sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    sessionStorage.setItem('guardian-session-id', sessionId);
+  if (typeof window === 'undefined') {
+    return 'ssr-session';
   }
-  return sessionId;
+  try {
+    let sessionId = window.sessionStorage.getItem('guardian-session-id');
+    if (!sessionId) {
+      sessionId = `session_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+      window.sessionStorage.setItem('guardian-session-id', sessionId);
+    }
+    return sessionId;
+  } catch {
+    return `session_${Date.now()}`;
+  }
 }
 
 function getElementSelector(element: Element): string {

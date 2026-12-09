@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { GuardianProvider } from '../GuardianProvider';
 import { useGuardian } from '../useGuardian';
 
@@ -39,7 +39,7 @@ describe('GuardianProvider', () => {
     );
 
     const reportButton = screen.getByTestId('report-error');
-    reportButton.click();
+    fireEvent.click(reportButton);
 
     expect(screen.getByTestId('error-count')).toHaveTextContent('1');
   });

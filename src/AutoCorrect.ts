@@ -2,6 +2,7 @@
 
 export interface AutoCorrectConfig {
   enabled: boolean;
+  autoReload?: boolean;
   whitePageDetection: {
     enabled: boolean;
     threshold: number; // Minimum content height to consider non-white
@@ -38,6 +39,8 @@ export type AutoCorrectStrategy =
 export class AutoCorrect {
   private config: AutoCorrectConfig;
   private whitePageCheckInterval?: NodeJS.Timeout;
+  private pageBreakObserver?: MutationObserver;
+  private visualHealingObserver?: ResizeObserver;
   private isRunning = false;
   private lastContentSnapshot: string = '';
   private contentHistory: string[] = [];
@@ -50,7 +53,9 @@ export class AutoCorrect {
    * Start auto-correction monitoring
    */
   start(): void {
-    if (this.isRunning) return;
+    if (this.isRunning || typeof window === 'undefined' || typeof document === 'undefined') {
+      return;
+    }
     
     this.isRunning = true;
     
@@ -77,6 +82,16 @@ export class AutoCorrect {
       clearInterval(this.whitePageCheckInterval);
       this.whitePageCheckInterval = undefined;
     }
+
+    if (this.pageBreakObserver) {
+      this.pageBreakObserver.disconnect();
+      this.pageBreakObserver = undefined;
+    }
+
+    if (this.visualHealingObserver) {
+      this.visualHealingObserver.disconnect();
+      this.visualHealingObserver = undefined;
+    }
   }
 
   /**
@@ -92,6 +107,10 @@ export class AutoCorrect {
    * Check for white page conditions
    */
   private checkForWhitePage(): void {
+    if (typeof window === 'undefined' || typeof document === 'undefined' || !document.body) {
+      return;
+    }
+
     const body = document.body;
     const html = document.documentElement;
     
@@ -160,8 +179,16 @@ export class AutoCorrect {
    * Handle completely empty page
    */
   private handleEmptyPage(): void {
-    // console.warn('Empty page detected - attempting auto-correction');
-    
+    if (!this.config.autoReload) {
+      this.reportAutoCorrect({
+        type: 'white-page-fix',
+        description: 'Empty page detected (autoReload disabled)',
+        timestamp: Date.now(),
+        success: false
+      });
+      return;
+    }
+
     // Try to inject fallback content
     this.injectFallbackContent();
     
@@ -175,11 +202,15 @@ export class AutoCorrect {
    * Start page break detection
    */
   private startPageBreakDetection(): void {
-    const observer = new MutationObserver(() => {
+    if (typeof MutationObserver === 'undefined' || !document.body) {
+      return;
+    }
+
+    this.pageBreakObserver = new MutationObserver(() => {
       this.checkForPageBreaks();
     });
     
-    observer.observe(document.body, {
+    this.pageBreakObserver.observe(document.body, {
       childList: true,
       subtree: true,
       attributes: true
@@ -200,31 +231,20 @@ export class AutoCorrect {
         if (rect.height < this.config.pageBreakDetection.minHeight) {
           this.handlePageBreak(element);
         }
-        
-        // Check for elements with unexpected positioning
-        if (rect.top < 0 || rect.left < 0) {
-          this.handleMispositionedElement(element);
-        }
       });
     });
   }
 
   /**
-   * Handle page break in element
+   * Handle page break in element (diagnostic only, no destructive CSS overrides)
    */
   private handlePageBreak(element: Element): void {
-    // console.warn('Page break detected in element:', element);
-    
-    // Try to fix the element's layout
-    this.fixElementLayout(element);
-    
-    // Report the auto-correction
     this.reportAutoCorrect({
       type: 'page-break-fix',
       element,
-      description: 'Fixed page break in element',
+      description: 'Detected collapsed or short container element',
       timestamp: Date.now(),
-      success: true,
+      success: false,
       metadata: {
         selector: element.tagName.toLowerCase(),
         height: element.getBoundingClientRect().height
@@ -233,212 +253,52 @@ export class AutoCorrect {
   }
 
   /**
-   * Handle mispositioned element
-   */
-  private handleMispositionedElement(element: Element): void {
-    // console.warn('Mispositioned element detected:', element);
-    
-    // Try to fix positioning
-    this.fixElementPositioning(element);
-    
-    this.reportAutoCorrect({
-      type: 'layout-heal',
-      element,
-      description: 'Fixed element positioning',
-      timestamp: Date.now(),
-      success: true
-    });
-  }
-
-  /**
    * Start visual healing monitoring
    */
   private startVisualHealing(): void {
-    // Monitor for common layout issues
-    const observer = new ResizeObserver((entries) => {
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+
+    this.visualHealingObserver = new ResizeObserver((entries) => {
       entries.forEach(entry => {
         this.checkForVisualIssues(entry.target);
       });
     });
     
-    // Observe all elements
-    document.querySelectorAll('*').forEach(element => {
-      observer.observe(element);
+    // Observe configured page-break selectors instead of every DOM element
+    this.config.pageBreakDetection.selectors.forEach(selector => {
+      document.querySelectorAll(selector).forEach(element => {
+        this.visualHealingObserver?.observe(element);
+      });
     });
   }
 
   /**
-   * Check for visual issues in element
+   * Check for visual issues in element (non-destructive diagnostics)
    */
   private checkForVisualIssues(element: Element): void {
     const rect = element.getBoundingClientRect();
-    const style = window.getComputedStyle(element);
     
-    // Check for invisible but present elements
     if (rect.width === 0 && rect.height === 0 && element.children.length > 0) {
-      this.fixInvisibleElement(element);
+      this.reportAutoCorrect({
+        type: 'layout-heal',
+        element,
+        description: 'Detected zero-sized container with children',
+        timestamp: Date.now(),
+        success: false
+      });
     }
-    
-    // Check for overflow issues
-    if (rect.width > window.innerWidth || rect.height > window.innerHeight) {
-      this.fixOverflowElement(element);
-    }
-    
-    // Check for z-index issues
-    if (style.zIndex === 'auto' && style.position === 'absolute') {
-      this.fixZIndexIssues(element);
-    }
-  }
-
-  /**
-   * Fix element layout
-   */
-  private fixElementLayout(element: Element): void {
-    const strategies = this.config.visualHealing.strategies;
-    
-    for (const strategy of strategies) {
-      switch (strategy) {
-        case 'reload-component':
-          this.reloadComponent(element);
-          break;
-        case 'restore-content':
-          this.restoreContent(element);
-          break;
-        case 'fix-layout':
-          this.fixLayout(element);
-          break;
-        case 'inject-fallback':
-          this.injectFallback(element);
-          break;
-        case 'retry-render':
-          this.retryRender(element);
-          break;
-      }
-    }
-  }
-
-  /**
-   * Fix element positioning
-   */
-  private fixElementPositioning(element: Element): void {
-    const rect = element.getBoundingClientRect();
-    
-    // If element is positioned outside viewport, try to bring it back
-    if (rect.top < 0 || rect.left < 0) {
-      (element as HTMLElement).style.position = 'relative';
-      (element as HTMLElement).style.top = '0';
-      (element as HTMLElement).style.left = '0';
-    }
-  }
-
-  /**
-   * Fix invisible element
-   */
-  private fixInvisibleElement(element: Element): void {
-    const style = window.getComputedStyle(element);
-    
-    // Try to make element visible
-    if (style.display === 'none') {
-      (element as HTMLElement).style.display = 'block';
-    }
-    
-    if (style.visibility === 'hidden') {
-      (element as HTMLElement).style.visibility = 'visible';
-    }
-    
-    if (style.opacity === '0') {
-      (element as HTMLElement).style.opacity = '1';
-    }
-  }
-
-  /**
-   * Fix overflow element
-   */
-  private fixOverflowElement(element: Element): void {
-    const rect = element.getBoundingClientRect();
     
     if (rect.width > window.innerWidth) {
-      (element as HTMLElement).style.maxWidth = '100vw';
-      (element as HTMLElement).style.overflowX = 'auto';
-    }
-    
-    if (rect.height > window.innerHeight) {
-      (element as HTMLElement).style.maxHeight = '100vh';
-      (element as HTMLElement).style.overflowY = 'auto';
-    }
-  }
-
-  /**
-   * Fix z-index issues
-   */
-  private fixZIndexIssues(element: Element): void {
-    (element as HTMLElement).style.zIndex = '1';
-  }
-
-  /**
-   * Reload component
-   */
-  private reloadComponent(element: Element): void {
-    // Force re-render by temporarily hiding and showing
-    const originalDisplay = (element as HTMLElement).style.display;
-    (element as HTMLElement).style.display = 'none';
-    
-    setTimeout(() => {
-      (element as HTMLElement).style.display = originalDisplay || 'block';
-    }, 100);
-  }
-
-  /**
-   * Restore content from history
-   */
-  private restoreContent(element: Element): void {
-    if (this.contentHistory.length > 0) {
-      const lastContent = this.contentHistory[this.contentHistory.length - 1];
-      element.innerHTML = lastContent;
-    }
-  }
-
-  /**
-   * Fix layout issues
-   */
-  private fixLayout(element: Element): void {
-    const style = window.getComputedStyle(element);
-    
-    // Reset problematic styles
-    if (style.position === 'absolute' && !style.top && !style.left) {
-      (element as HTMLElement).style.position = 'relative';
-    }
-    
-    // Ensure proper display
-    if (style.display === 'none') {
-      (element as HTMLElement).style.display = 'block';
-    }
-  }
-
-  /**
-   * Inject fallback content
-   */
-  private injectFallback(element: Element): void {
-    const fallbackContent = document.createElement('div');
-    fallbackContent.innerHTML = `
-      <div style="padding: 20px; text-align: center; color: #666;">
-        <h3>Content Loading...</h3>
-        <p>Please wait while we restore the page content.</p>
-      </div>
-    `;
-    
-    element.appendChild(fallbackContent);
-  }
-
-  /**
-   * Retry render
-   */
-  private retryRender(element: Element): void {
-    // Trigger a re-render by cloning and replacing
-    const parent = element.parentNode;
-    if (parent) {
-      const clone = element.cloneNode(true);
-      parent.replaceChild(clone, element);
+      this.reportAutoCorrect({
+        type: 'layout-heal',
+        element,
+        description: 'Detected horizontal overflow beyond viewport',
+        timestamp: Date.now(),
+        success: false,
+        metadata: { width: rect.width, viewportWidth: window.innerWidth }
+      });
     }
   }
 
@@ -462,10 +322,33 @@ export class AutoCorrect {
   }
 
   /**
-   * Attempt page reload
+   * Attempt page reload (cooldown-guarded against infinite reload loops)
    */
   private attemptPageReload(): void {
-    // Try soft reload first
+    if (!this.config.autoReload) {
+      this.reportAutoCorrect({
+        type: 'white-page-fix',
+        description: 'White page detected (autoReload disabled)',
+        timestamp: Date.now(),
+        success: false
+      });
+      return;
+    }
+
+    if (typeof window === 'undefined') return;
+
+    try {
+      const key = 'guardian-autocorrect-reload-ts';
+      const lastReload = Number(window.sessionStorage.getItem(key) || '0');
+      const now = Date.now();
+      if (now - lastReload < 30000) {
+        return;
+      }
+      window.sessionStorage.setItem(key, String(now));
+    } catch {
+      // Ignore storage errors
+    }
+
     window.location.reload();
   }
 

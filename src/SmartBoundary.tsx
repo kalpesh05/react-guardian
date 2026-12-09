@@ -1,37 +1,130 @@
-import React, { Component, ErrorInfo } from 'react';
+'use client';
+
+import React, { Component, ErrorInfo, useEffect, useRef, useState } from 'react';
 import { SmartBoundaryProps, GuardianError, RecoveryAction } from './types';
-import { useGuardianContext } from './GuardianProvider';
+import { useGuardianContext, useOptionalGuardianContext } from './GuardianProvider';
+import { copyTextToClipboard, formatAIPrompt, classifyError } from './utils/aiPrompt';
+
+const CHUNK_RELOAD_KEY = 'guardian-chunk-reload-ts';
+const CHUNK_RELOAD_COOLDOWN_MS = 30000;
+const CIRCUIT_BREAKER_WINDOW_MS = 5000;
+const CIRCUIT_BREAKER_MAX_CRASHES = 3;
+
+const CATEGORY_LABELS: Record<string, string> = {
+  'chunk-load': 'Chunk Load Error',
+  network: 'Network Error',
+  hydration: 'Hydration Mismatch',
+  render: 'Render Error',
+};
+
+function areResetKeysEqual(
+  a?: SmartBoundaryProps['resetKeys'],
+  b?: SmartBoundaryProps['resetKeys']
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every((item, index) => Object.is(item, b[index]));
+}
 
 // Default fallback component
-const DefaultFallback: React.FC<{ error: GuardianError; retry: () => void }> = ({ error, retry }) => (
-  <div style={{
-    padding: '20px',
-    border: '1px solid #ff6b6b',
-    borderRadius: '8px',
-    backgroundColor: '#fff5f5',
-    color: '#d63031',
-    fontFamily: 'system-ui, sans-serif'
-  }}>
-    <h3 style={{ margin: '0 0 10px 0', fontSize: '18px' }}>Something went wrong</h3>
-    <p style={{ margin: '0 0 15px 0', fontSize: '14px' }}>
-      {error.message || 'An unexpected error occurred'}
-    </p>
-    <button
-      onClick={retry}
-      style={{
-        padding: '8px 16px',
-        backgroundColor: '#ff6b6b',
-        color: 'white',
-        border: 'none',
-        borderRadius: '4px',
-        cursor: 'pointer',
-        fontSize: '14px'
-      }}
-    >
-      Try Again
-    </button>
-  </div>
-);
+const DefaultFallback: React.FC<{
+  error: GuardianError;
+  retry: () => void;
+  showAIPrompt?: boolean;
+  circuitOpen?: boolean;
+}> = ({ error, retry, showAIPrompt = process.env.NODE_ENV !== 'production', circuitOpen = false }) => {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyPrompt = async () => {
+    const prompt = formatAIPrompt(error);
+    const ok = await copyTextToClipboard(prompt);
+    if (ok) {
+      setCopied(true);
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
+      timerRef.current = setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const category = error.category || classifyError(error);
+  const categoryLabel = CATEGORY_LABELS[category] || 'Render Error';
+
+  return (
+    <div style={{
+      padding: '20px',
+      border: '1px solid #ff6b6b',
+      borderRadius: '8px',
+      backgroundColor: '#fff5f5',
+      color: '#d63031',
+      fontFamily: 'system-ui, sans-serif'
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px', flexWrap: 'wrap' }}>
+        <h3 style={{ margin: 0, fontSize: '18px' }}>Something went wrong</h3>
+        <span style={{
+          fontSize: '12px',
+          padding: '2px 8px',
+          borderRadius: '999px',
+          backgroundColor: '#ffe3e3',
+          border: '1px solid #ffa8a8'
+        }}>
+          {categoryLabel}
+        </span>
+      </div>
+      <p style={{ margin: '0 0 15px 0', fontSize: '14px' }}>
+        {error.message || 'An unexpected error occurred'}
+      </p>
+      {circuitOpen && (
+        <p style={{ margin: '0 0 15px 0', fontSize: '13px', fontWeight: 600 }}>
+          Repeated crash loop detected — auto-retry paused.
+        </p>
+      )}
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          onClick={retry}
+          style={{
+            padding: '8px 16px',
+            backgroundColor: '#ff6b6b',
+            color: 'white',
+            border: 'none',
+            borderRadius: '4px',
+            cursor: 'pointer',
+            fontSize: '14px'
+          }}
+        >
+          Try Again
+        </button>
+        {showAIPrompt && (
+          <button
+            type="button"
+            onClick={handleCopyPrompt}
+            style={{
+              padding: '8px 16px',
+              backgroundColor: 'white',
+              color: '#d63031',
+              border: '1px solid #ff6b6b',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              fontSize: '14px'
+            }}
+          >
+            {copied ? 'Copied AI Prompt!' : 'Copy AI Fix Prompt'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
 
 // Error boundary state
 interface ErrorBoundaryState {
@@ -39,18 +132,25 @@ interface ErrorBoundaryState {
   error?: GuardianError;
   errorInfo?: ErrorInfo;
   retryCount: number;
+  circuitOpen: boolean;
+}
+
+interface InternalSmartBoundaryProps extends SmartBoundaryProps {
+  contextReportError?: (error: GuardianError) => void;
 }
 
 // Smart boundary class component
-class SmartBoundaryClass extends Component<SmartBoundaryProps, ErrorBoundaryState> {
+class SmartBoundaryClass extends Component<InternalSmartBoundaryProps, ErrorBoundaryState> {
   private maxRetries = 3;
   private retryTimeout?: NodeJS.Timeout;
+  private recentCrashTimestamps: number[] = [];
 
-  constructor(props: SmartBoundaryProps) {
+  constructor(props: InternalSmartBoundaryProps) {
     super(props);
     this.state = {
       hasError: false,
-      retryCount: 0
+      retryCount: 0,
+      circuitOpen: false
     };
   }
 
@@ -60,9 +160,10 @@ class SmartBoundaryClass extends Component<SmartBoundaryProps, ErrorBoundaryStat
       error: {
         message: error.message,
         stack: error.stack,
+        category: classifyError(error),
         timestamp: Date.now(),
-        userAgent: navigator.userAgent,
-        url: window.location.href,
+        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+        url: typeof window !== 'undefined' ? window.location.href : undefined,
         metadata: {
           componentName: 'SmartBoundary'
         }
@@ -71,40 +172,64 @@ class SmartBoundaryClass extends Component<SmartBoundaryProps, ErrorBoundaryStat
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    const now = Date.now();
+    this.recentCrashTimestamps = this.recentCrashTimestamps.filter(
+      (ts) => now - ts < CIRCUIT_BREAKER_WINDOW_MS
+    );
+    this.recentCrashTimestamps.push(now);
+    const circuitOpen = this.recentCrashTimestamps.length >= CIRCUIT_BREAKER_MAX_CRASHES;
+
     const guardianError: GuardianError = {
       message: error.message,
       stack: error.stack,
       componentStack: errorInfo.componentStack || undefined,
-      timestamp: Date.now(),
-      userAgent: navigator.userAgent,
-      url: window.location.href,
+      category: classifyError(error),
+      timestamp: now,
+      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+      url: typeof window !== 'undefined' ? window.location.href : undefined,
       errorBoundary: this.props.name || 'SmartBoundary',
       metadata: {
         errorBoundary: this.props.name,
-        isolate: this.props.isolate
+        isolate: this.props.isolate,
+        circuitOpen
       }
     };
 
-    this.setState({ error: guardianError, errorInfo });
+    this.setState({ error: guardianError, errorInfo, circuitOpen });
 
     // Report error to guardian context if available
+    this.props.contextReportError?.(guardianError);
+
     if (this.props.onError) {
       this.props.onError(guardianError);
     }
 
-    // Attempt smart recovery
-    this.attemptSmartRecovery(guardianError);
+    // Skip automatic recovery if rapid-crash circuit breaker is open
+    if (!circuitOpen) {
+      this.attemptSmartRecovery(guardianError);
+    }
   }
 
-  componentDidUpdate(prevProps: SmartBoundaryProps) {
-    // Reset error state if children change (new component tree)
-    if (prevProps.children !== this.props.children && this.state.hasError) {
+  componentDidUpdate(prevProps: InternalSmartBoundaryProps) {
+    if (!this.state.hasError) {
+      return;
+    }
+
+    const resetKeysChanged =
+      this.props.resetKeys !== undefined &&
+      !areResetKeysEqual(prevProps.resetKeys, this.props.resetKeys);
+
+    // Reset error state if resetKeys changed or children changed
+    if (resetKeysChanged || prevProps.children !== this.props.children) {
       this.setState({
         hasError: false,
         error: undefined,
         errorInfo: undefined,
         retryCount: 0
       });
+      if (resetKeysChanged) {
+        this.props.onReset?.();
+      }
     }
   }
 
@@ -205,27 +330,53 @@ class SmartBoundaryClass extends Component<SmartBoundaryProps, ErrorBoundaryStat
   }
 
   private handleReload() {
-    // Soft reload
+    if (typeof window === 'undefined') return;
+
+    // Guard against infinite reload loops when a chunk fails repeatedly
+    try {
+      const lastReload = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
+      const now = Date.now();
+      if (now - lastReload < CHUNK_RELOAD_COOLDOWN_MS) {
+        return;
+      }
+      window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(now));
+    } catch {
+      // Ignore storage errors and proceed with reload
+    }
+
     window.location.reload();
   }
 
   private handleRetryClick = () => {
+    this.recentCrashTimestamps = [];
     this.setState({
       hasError: false,
       error: undefined,
       errorInfo: undefined,
-      retryCount: 0
+      retryCount: 0,
+      circuitOpen: false
     });
+    this.props.onReset?.();
   };
 
   render() {
     if (this.state.hasError && this.state.error) {
-      const FallbackComponent = this.props.fallback || DefaultFallback;
-      
+      if (this.props.fallback) {
+        const FallbackComponent = this.props.fallback;
+        return (
+          <FallbackComponent
+            error={this.state.error}
+            retry={this.handleRetryClick}
+          />
+        );
+      }
+
       return (
-        <FallbackComponent
+        <DefaultFallback
           error={this.state.error}
           retry={this.handleRetryClick}
+          showAIPrompt={this.props.showAIPrompt}
+          circuitOpen={this.state.circuitOpen}
         />
       );
     }
@@ -236,7 +387,8 @@ class SmartBoundaryClass extends Component<SmartBoundaryProps, ErrorBoundaryStat
 
 // Hook-based wrapper for easier integration
 export const SmartBoundary: React.FC<SmartBoundaryProps> = (props) => {
-  return <SmartBoundaryClass {...props} />;
+  const guardianContext = useOptionalGuardianContext();
+  return <SmartBoundaryClass {...props} contextReportError={guardianContext?.reportError} />;
 };
 
 // Higher-order component for wrapping components
@@ -264,8 +416,8 @@ export const useErrorReporting = () => {
       message: error.message,
       stack: error.stack,
       timestamp: Date.now(),
-      userAgent: navigator.userAgent,
-      url: window.location.href,
+      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+      url: typeof window !== 'undefined' ? window.location.href : undefined,
       metadata: context
     };
 

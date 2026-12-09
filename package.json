@@ -1,13 +1,31 @@
 {
   "name": "react-safeguard",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "A comprehensive React error boundary and monitoring package with automatic DOM/layout anomaly detection, smart recovery, and event reporting",
   "main": "dist/index.js",
   "module": "dist/index.esm.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.esm.js",
+      "require": "./dist/index.js"
+    },
+    "./monitoring": {
+      "types": "./dist/monitoring.d.ts",
+      "import": "./dist/monitoring.esm.js",
+      "require": "./dist/monitoring.js"
+    },
+    "./dev": {
+      "types": "./dist/dev.d.ts",
+      "import": "./dist/dev.esm.js",
+      "require": "./dist/dev.js"
+    }
+  },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "llms.txt"
   ],
   "scripts": {
     "build": "rollup -c",
@@ -61,14 +79,14 @@
     "rollup": "^4.6.1",
     "rollup-plugin-dts": "^6.1.0",
     "rollup-plugin-peer-deps-external": "^2.2.4",
-    "rollup-plugin-terser": "^7.0.2",
+    "@rollup/plugin-terser": "^0.4.4",
     "ts-jest": "^29.1.1",
     "tslib": "^2.6.2",
     "typescript": "^5.2.2"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/kalpesh05/react-guardian.git"
+    "url": "git+https://github.com/kalpesh05/react-guardian.git"
   },
   "bugs": {
     "url": "https://github.com/kalpesh05/react-guardian/issues"

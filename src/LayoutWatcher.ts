@@ -16,7 +16,7 @@ export class LayoutWatcher {
    * Start monitoring for layout anomalies
    */
   start(): void {
-    if (this.isRunning) {
+    if (this.isRunning || typeof window === 'undefined' || typeof document === 'undefined') {
       return;
     }
 
@@ -84,36 +84,40 @@ export class LayoutWatcher {
    */
   private setupObservers(): void {
     // Mutation observer for DOM changes
-    this.observer = new MutationObserver((mutations) => {
-      mutations.forEach(mutation => {
-        if (mutation.type === 'childList') {
-          mutation.addedNodes.forEach(node => {
-            if (node.nodeType === Node.ELEMENT_NODE) {
-              this.checkElementForAnomalies(node as Element);
-            }
-          });
-        }
+    if (typeof MutationObserver !== 'undefined' && document.body) {
+      this.observer = new MutationObserver((mutations) => {
+        mutations.forEach(mutation => {
+          if (mutation.type === 'childList') {
+            mutation.addedNodes.forEach(node => {
+              if (node.nodeType === Node.ELEMENT_NODE) {
+                this.checkElementForAnomalies(node as Element);
+              }
+            });
+          }
+        });
       });
-    });
 
-    this.observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['style', 'class']
-    });
+      this.observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['style', 'class']
+      });
+    }
 
     // Resize observer for size changes
-    this.resizeObserver = new ResizeObserver((entries) => {
-      entries.forEach(entry => {
-        this.checkElementForAnomalies(entry.target);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver((entries) => {
+        entries.forEach(entry => {
+          this.checkElementForAnomalies(entry.target);
+        });
       });
-    });
 
-    // Observe all current elements
-    this.getElementsToWatch().forEach(element => {
-      this.resizeObserver?.observe(element);
-    });
+      // Observe all current elements
+      this.getElementsToWatch().forEach(element => {
+        this.resizeObserver?.observe(element);
+      });
+    }
   }
 
   /**

@@ -118,6 +118,9 @@ export class RecoveryEngine {
    * Handle reload strategy
    */
   private async handleReload(_action: RecoveryAction): Promise<boolean> {
+    if (typeof window === 'undefined') {
+      return false;
+    }
     try {
       // Soft reload - try to reload the current page
       window.location.reload();
@@ -132,6 +135,9 @@ export class RecoveryEngine {
    * Handle redirect strategy
    */
   private async handleRedirect(action: RecoveryAction): Promise<boolean> {
+    if (typeof window === 'undefined') {
+      return false;
+    }
     try {
       if (action.redirectUrl) {
         window.location.href = action.redirectUrl;

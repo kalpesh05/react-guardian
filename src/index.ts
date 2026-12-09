@@ -1,8 +1,16 @@
-// Main exports for react-guardian package
+'use client';
+
+// Main exports for react-safeguard package
 
 // Core components
-export { GuardianProvider, useGuardianContext } from './GuardianProvider';
-export { SmartBoundary, withSmartBoundary, useErrorReporting as useErrorReportingFromBoundary } from './SmartBoundary';
+export { GuardianProvider, withGuardian, useGuardianContext } from './GuardianProvider';
+export {
+  SmartBoundary,
+  SmartBoundary as SafeSection,
+  withSmartBoundary,
+  useErrorReporting as useErrorReportingFromBoundary
+} from './SmartBoundary';
+export { GuardianDevOverlay } from './GuardianDevOverlay';
 
 // Hooks
 export { 
@@ -19,16 +27,19 @@ export { Reporter } from './Reporter';
 export { LayoutWatcher } from './LayoutWatcher';
 export { RecoveryEngine } from './RecoveryEngine';
 export { AutoCorrect } from './AutoCorrect';
+export { formatAIPrompt, classifyError } from './utils/aiPrompt';
 
 // Types
 export type {
   GuardianError,
+  GuardianErrorCategory,
   LayoutAnomaly,
   RecoveryAction,
   RecoveryStrategy,
   ReporterConfig,
   GuardianContextValue,
   GuardianProviderProps,
+  GuardianDevOverlayProps,
   SmartBoundaryProps,
   LayoutWatcherConfig,
   RecoveryEngineConfig,
@@ -42,7 +53,7 @@ export type {
 } from './types';
 
 // Version
-export const VERSION = '1.0.0';
+export const VERSION = '1.2.0';
 
 // Default export for convenience
 // export default {

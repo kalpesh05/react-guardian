@@ -1,0 +1,39 @@
+# react-safeguard
+
+> Zero-config React Error Boundary, crash-loop circuit breaker, and AI-ready runtime inspector for React 16.8–19 and Next.js App Router (`'use client'`).
+
+## Recommended 2-Line Setup (AI Agents & Humans)
+
+Wrap your root app with `withGuardian` or `<GuardianProvider>` + `<SafeSection>`:
+
+```tsx
+import { GuardianProvider, SafeSection } from 'react-safeguard';
+import { GuardianDevOverlay } from 'react-safeguard/dev';
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <GuardianProvider>
+      <SafeSection name="AppRoot">{children}</SafeSection>
+      <GuardianDevOverlay />
+    </GuardianProvider>
+  );
+}
+```
+
+Or wrap a single component in 1 line:
+
+```tsx
+import { withGuardian } from 'react-safeguard';
+export default withGuardian(App);
+```
+
+## Key Exports (`react-safeguard`)
+- `GuardianProvider` — Global context & `window` error/unhandledrejection capture. Zero required props.
+- `SmartBoundary` (alias `SafeSection`) — Error boundary with `resetKeys`, `onReset`, error classification (`chunk-load`, `network`, `hydration`, `render`), rapid-crash circuit breaker, and dev-mode **"Copy AI Fix Prompt"** button (`showAIPrompt?: boolean`).
+- `withGuardian(Component, providerProps?)` — Wraps a root component in `GuardianProvider` + `SmartBoundary`.
+- `withSmartBoundary(Component, boundaryProps?)` — Wraps an individual component in `SmartBoundary`.
+- `formatAIPrompt(error)` / `classifyError(error)` — Helpers for custom fallbacks.
+
+## Subpath Exports
+- `react-safeguard/dev`: `GuardianDevOverlay` (floating dev-only inspector pill with "Copy for AI" and "Clear").
+- `react-safeguard/monitoring`: `LayoutWatcher`, `AutoCorrect`, `useLayoutMonitoring`, `useAutoCorrect`, `usePerformanceMonitoring` (all opt-in; `autoReload` defaults to `false`).

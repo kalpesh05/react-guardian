@@ -1,38 +1,120 @@
-# React Guardian 🛡️
+# React Safeguard (`react-safeguard`) 🛡️
 
-A comprehensive React error boundary and monitoring package with automatic DOM/layout anomaly detection, smart recovery, and event reporting.
+[![npm version](https://img.shields.io/npm/v/react-safeguard.svg)](https://www.npmjs.com/package/react-safeguard)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue.svg)](https://www.typescriptlang.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
-## Features
+Zero-config React Error Boundary built for **AI-generated React apps and human developers** — featuring 1-click **"Copy AI Fix Prompt"** fallbacks, a dev inspector pill, rapid-crash circuit breakers, automatic `ChunkLoadError` reload protection, and Next.js App Router (`'use client'`) support.
 
-- 🚨 **Smart Error Boundaries** - Catch and handle React errors gracefully
-- 🔍 **Automatic Layout Monitoring** - Detect DOM/layout anomalies in real-time
-- 🔄 **Smart Recovery Engine** - Automatic retry, fallback, and recovery strategies
-- 🛠️ **Auto-Correct System** - Automatically fix white pages, page breaks, and layout issues
-- 📊 **Event Reporting** - Send errors and anomalies to your backend
-- 🎯 **Performance Monitoring** - Track performance issues automatically
-- 🔧 **TypeScript Support** - Full TypeScript support with comprehensive types
-- 🎨 **Customizable** - Highly configurable with custom fallback components
+## Why Try `react-safeguard`?
+
+- **Broken UI → 1-Click AI Fix:** In development, crashed boundaries classify the error (`Render Error`, `Network Error`, `Chunk Load Error`, `Hydration Mismatch`) and give you a **"Copy AI Fix Prompt"** button — paste it straight into Cursor, Lovable, Bolt, or Antigravity without opening DevTools.
+- **Floating Dev Inspector (`react-safeguard/dev`):** A compact `Guardian: 0 issues` pill that collects caught errors and layout anomalies with one-click **"Copy for AI"** and **"Clear"**.
+- **Stops Infinite Crash Loops:** Trips a circuit breaker after repeated rapid crashes (`3` within `5s`) so buggy `useEffect` / `resetKeys` loops don't freeze your browser tab.
+- **1-Line Drop-In:** `withGuardian(App)` or `<GuardianProvider><SafeSection>` works with zero required props, and ships `llms.txt` inside the package for AI agents.
+
+## Feature Comparison
+
+| Capability | `react-safeguard` | `react-error-boundary` |
+|---|---|---|
+| Declarative Error Boundary + `resetKeys` + `onReset` | ✅ | ✅ |
+| 1-Click **"Copy AI Fix Prompt"** Fallback & Error Classification | ✅ | ❌ |
+| Rapid-Crash Circuit Breaker (stops infinite retry loops) | ✅ | ❌ |
+| Dev-Only Floating Inspector Pill (`react-safeguard/dev`) | ✅ | ❌ |
+| Global `error` & `unhandledrejection` capture | ✅ | ❌ |
+| Loop-guarded `ChunkLoadError` reload recovery | ✅ | ❌ |
+| Batched error reporting (`Reporter`) | ✅ | ❌ |
+| Opt-in white-screen & layout anomaly detection (`react-safeguard/monitoring`) | ✅ | ❌ |
+| Next.js App Router (`'use client'`) & React 19 SSR-safe | ✅ | ✅ |
 
 ## Installation
 
 ```bash
-npm install react-guardian
+npm install react-safeguard
 # or
-yarn add react-guardian
+yarn add react-safeguard
+```
+
+## 10-Second Quick Start (AI Agents & Humans)
+
+```tsx
+import { GuardianProvider, SafeSection } from 'react-safeguard';
+import { GuardianDevOverlay } from 'react-safeguard/dev';
+
+export function App() {
+  return (
+    <GuardianProvider>
+      <SafeSection name="AppRoot" resetKeys={[userId]} onReset={() => refetch()}>
+        <YourApp />
+      </SafeSection>
+      <GuardianDevOverlay />
+    </GuardianProvider>
+  );
+}
+```
+
+Or wrap your root component in a single line:
+
+```tsx
+import { withGuardian } from 'react-safeguard';
+export default withGuardian(App);
+```
+
+> **AI-First + Human-Friendly:** When a section crashes in development, the fallback card classifies the error (`Render Error`, `Network Error`, `Chunk Load Error`, `Hydration Mismatch`), pauses auto-retry if a rapid crash loop occurs, and provides a **"Copy AI Fix Prompt"** button so anyone can paste the exact fix context into Cursor, Lovable, Bolt, or Antigravity.
+
+> **Optional Monitoring:** Layout and white-screen monitoring are **disabled by default** (`enabled: false`, `autoReload: false`). Enable them via `layoutWatcher={{ enabled: true }}` / `autoCorrect={{ enabled: true }}` or import directly from `react-safeguard/monitoring`.
+
+### Next.js Setup (App Router & Pages Router)
+
+**App Router (`app/layout.tsx`)** — works directly with zero function props:
+
+```tsx
+import { GuardianProvider, SafeSection } from 'react-safeguard';
+import { GuardianDevOverlay } from 'react-safeguard/dev';
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        <GuardianProvider>
+          <SafeSection name="AppRoot">{children}</SafeSection>
+          <GuardianDevOverlay />
+        </GuardianProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+> If you pass callbacks (`onError`, `onReset`, `fallback`) at the root in App Router, wrap `<GuardianProvider>` in a `'use client'` `app/providers.tsx` component first.
+
+**Pages Router (`pages/_app.tsx`)**:
+
+```tsx
+import type { AppProps } from 'next/app';
+import { withGuardian } from 'react-safeguard';
+
+function MyApp({ Component, pageProps }: AppProps) {
+  return <Component {...pageProps} />;
+}
+
+export default withGuardian(MyApp);
 ```
 
 ## Quick Reference
 
 | Feature | Component/Hook | Use Case |
 |---------|----------------|----------|
-| **Error Boundaries** | `<SmartBoundary>` | Catch React errors |
-| **Global Monitoring** | `<GuardianProvider>` | Setup monitoring |
+| **Error Boundaries** | `<SmartBoundary>` / `<SafeSection>` | Catch React errors & copy AI fix prompts |
+| **1-Line App Wrapper** | `withGuardian(App)` | Wrap root app with provider + boundary |
+| **Global Monitoring** | `<GuardianProvider>` | Setup monitoring (zero required props) |
+| **Dev Inspector Pill** | `<GuardianDevOverlay>` (`react-safeguard/dev`) | Floating badge with "Copy for AI" |
 | **Error Reporting** | `useGuardian()` | Manual error reporting |
 | **Layout Monitoring** | `useLayoutMonitoring()` | Detect layout issues |
-| **Auto-Correct** | `useAutoCorrect()` | Fix white pages & breaks |
+| **Auto-Correct** | `useAutoCorrect()` | Opt-in white-page & break diagnostics |
 | **Recovery** | `useRecovery()` | Handle failed operations |
 | **Performance** | `usePerformanceMonitoring()` | Track performance |
-| **HOC** | `withSmartBoundary()` | Wrap components |
+| **HOC** | `withSmartBoundary()` | Wrap individual components |
 
 ## Quick Start
 
@@ -40,7 +122,7 @@ yarn add react-guardian
 
 ```tsx
 import React from 'react';
-import { GuardianProvider } from 'react-guardian';
+import { GuardianProvider } from 'react-safeguard';
 
 function App() {
   return (
@@ -68,7 +150,7 @@ function App() {
 ### 2. Add SmartBoundary to catch errors
 
 ```tsx
-import { SmartBoundary } from 'react-guardian';
+import { SmartBoundary } from 'react-safeguard';
 
 function MyComponent() {
   return (
@@ -91,7 +173,7 @@ function MyComponent() {
 ### 3. Use hooks for manual monitoring
 
 ```tsx
-import { useGuardian, useLayoutMonitoring, useAutoCorrect } from 'react-guardian';
+import { useGuardian, useLayoutMonitoring, useAutoCorrect } from 'react-safeguard';
 
 function MyComponent() {
   const { reportError } = useGuardian();
@@ -182,7 +264,7 @@ React Guardian includes powerful auto-correct capabilities to automatically fix 
 ### Manual Auto-Correct
 
 ```tsx
-import { useAutoCorrect } from 'react-guardian';
+import { useAutoCorrect } from 'react-safeguard';
 
 function MyComponent() {
   const { 
@@ -372,7 +454,7 @@ interface LayoutWatcherConfig {
 ### Custom Recovery Strategies
 
 ```tsx
-import { RecoveryEngine } from 'react-guardian';
+import { RecoveryEngine } from 'react-safeguard';
 
 const recoveryEngine = new RecoveryEngine({
   enabled: true,
@@ -390,7 +472,7 @@ const suggestions = recoveryEngine.getSmartRecoverySuggestions(error);
 ### Custom Layout Monitoring
 
 ```tsx
-import { LayoutWatcher } from 'react-guardian';
+import { LayoutWatcher } from 'react-safeguard';
 
 const layoutWatcher = new LayoutWatcher({
   enabled: true,
@@ -412,7 +494,7 @@ layoutWatcher.start();
 ### Custom Error Reporter
 
 ```tsx
-import { Reporter } from 'react-guardian';
+import { Reporter } from 'react-safeguard';
 
 const reporter = new Reporter({
   endpoint: 'https://your-api.com/errors',
@@ -482,7 +564,7 @@ interface RecoveryAction {
 
 ```tsx
 import React from 'react';
-import { GuardianProvider, SmartBoundary } from 'react-guardian';
+import { GuardianProvider, SmartBoundary } from 'react-safeguard';
 
 // Custom fallback component
 const ErrorFallback = ({ error, retry }) => (
@@ -540,7 +622,7 @@ function App() {
 ### 2. E-commerce Product Page
 
 ```tsx
-import { SmartBoundary, useGuardian, useLayoutMonitoring } from 'react-guardian';
+import { SmartBoundary, useGuardian, useLayoutMonitoring } from 'react-safeguard';
 
 const ProductPage = () => {
   const { reportError } = useGuardian();
@@ -585,7 +667,7 @@ const ProductPage = () => {
 ### 3. Dashboard with Multiple Boundaries
 
 ```tsx
-import { SmartBoundary, useGuardian } from 'react-guardian';
+import { SmartBoundary, useGuardian } from 'react-safeguard';
 
 const Dashboard = () => {
   const { reportError, errorCount } = useGuardian();
@@ -630,7 +712,7 @@ const Dashboard = () => {
 ### 4. Form with Error Handling
 
 ```tsx
-import { useGuardian, useErrorReporting } from 'react-guardian';
+import { useGuardian, useErrorReporting } from 'react-safeguard';
 
 const ContactForm = () => {
   const { reportError } = useGuardian();
@@ -692,7 +774,7 @@ const ContactForm = () => {
 ### 5. Data Fetching with Recovery
 
 ```tsx
-import { useRecovery, useGuardian } from 'react-guardian';
+import { useRecovery, useGuardian } from 'react-safeguard';
 
 const DataComponent = () => {
   const { retryOperation, fallbackToDefault } = useRecovery();
@@ -739,7 +821,7 @@ const DataComponent = () => {
 ### 6. Performance Monitoring
 
 ```tsx
-import { usePerformanceMonitoring } from 'react-guardian';
+import { usePerformanceMonitoring } from 'react-safeguard';
 
 const HeavyComponent = () => {
   const { measurePerformance, measureAsyncPerformance } = usePerformanceMonitoring();
@@ -780,7 +862,7 @@ const HeavyComponent = () => {
 ### 7. Auto-Correct in Action
 
 ```tsx
-import { useAutoCorrect } from 'react-guardian';
+import { useAutoCorrect } from 'react-safeguard';
 
 const AutoCorrectDemo = () => {
   const { 
@@ -828,7 +910,7 @@ const AutoCorrectDemo = () => {
 ### 8. Higher-Order Component Usage
 
 ```tsx
-import { withSmartBoundary } from 'react-guardian';
+import { withSmartBoundary } from 'react-safeguard';
 
 // Wrap any component with error boundary
 const SafeComponent = withSmartBoundary(MyRiskyComponent, {
@@ -856,7 +938,7 @@ function App() {
 ### 9. Custom Error Reporter
 
 ```tsx
-import { Reporter } from 'react-guardian';
+import { Reporter } from 'react-safeguard';
 
 // Custom reporter that sends to multiple services
 const customReporter = new Reporter({
@@ -869,7 +951,7 @@ const customReporter = new Reporter({
       method: 'POST',
       body: JSON.stringify({
         ...error,
-        source: 'react-guardian',
+        source: 'react-safeguard',
         timestamp: Date.now()
       })
     });
@@ -966,7 +1048,7 @@ const ProductionApp = () => {
 ### Simple Error Boundary
 
 ```tsx
-import { SmartBoundary } from 'react-guardian';
+import { SmartBoundary } from 'react-safeguard';
 
 function App() {
   return (
@@ -980,7 +1062,7 @@ function App() {
 ### Advanced Error Boundary with Custom Fallback
 
 ```tsx
-import { SmartBoundary } from 'react-guardian';
+import { SmartBoundary } from 'react-safeguard';
 
 const CustomFallback = ({ error, retry }) => (
   <div className="error-boundary">
@@ -1008,7 +1090,7 @@ function App() {
 ### Layout Monitoring
 
 ```tsx
-import { useLayoutMonitoring } from 'react-guardian';
+import { useLayoutMonitoring } from 'react-safeguard';
 
 function MyComponent() {
   const { monitorElement, checkElementAnomaly } = useLayoutMonitoring();
@@ -1028,7 +1110,7 @@ function MyComponent() {
 ### Performance Monitoring
 
 ```tsx
-import { usePerformanceMonitoring } from 'react-guardian';
+import { usePerformanceMonitoring } from 'react-safeguard';
 
 function MyComponent() {
   const { measurePerformance, measureAsyncPerformance } = usePerformanceMonitoring();
@@ -1200,8 +1282,8 @@ import { ErrorBoundary } from 'react-error-boundary';
   <MyApp />
 </ErrorBoundary>
 
-// After (react-guardian)
-import { SmartBoundary } from 'react-guardian';
+// After (react-safeguard)
+import { SmartBoundary } from 'react-safeguard';
 
 <SmartBoundary
   fallback={ErrorFallback}
@@ -1222,8 +1304,8 @@ init({
   integrations: [new BrowserTracing()],
 });
 
-// After (react-guardian)
-import { GuardianProvider } from 'react-guardian';
+// After (react-safeguard)
+import { GuardianProvider } from 'react-safeguard';
 
 <GuardianProvider
   reporter={{
@@ -1262,8 +1344,8 @@ class MyErrorBoundary extends React.Component {
   }
 }
 
-// After (react-guardian)
-import { SmartBoundary } from 'react-guardian';
+// After (react-safeguard)
+import { SmartBoundary } from 'react-safeguard';
 
 <SmartBoundary
   fallback={({ error, retry }) => (

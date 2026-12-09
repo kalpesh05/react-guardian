@@ -66,8 +66,8 @@ export class Reporter {
         body: JSON.stringify({
           errors: errorsToSend,
           timestamp: Date.now(),
-          userAgent: navigator.userAgent,
-          url: window.location.href
+          userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+          url: typeof window !== 'undefined' ? window.location.href : undefined
         })
       });
 
@@ -87,6 +87,10 @@ export class Reporter {
    * Start the automatic flush timer
    */
   private startFlushTimer(): void {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
     if (this.flushTimer) {
       clearInterval(this.flushTimer);
     }
