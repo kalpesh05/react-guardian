@@ -13,7 +13,6 @@ import { Reporter } from './Reporter';
 import { LayoutWatcher } from './LayoutWatcher';
 import { RecoveryEngine } from './RecoveryEngine';
 import { AutoCorrect } from './AutoCorrect';
-import { SmartBoundary } from './SmartBoundary';
 
 // Initial state
 interface GuardianState {
@@ -321,6 +320,18 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
     dispatch({ type: 'RESET_STATE' });
   }, []);
 
+  const saveContentSnapshot = useCallback(() => {
+    autoCorrectRef.current?.saveContentSnapshot();
+  }, []);
+
+  const triggerWhitePageFix = useCallback(() => {
+    autoCorrectRef.current?.runWhitePageCheck();
+  }, []);
+
+  const triggerPageBreakFix = useCallback((element: Element) => {
+    autoCorrectRef.current?.checkElementBreak(element);
+  }, []);
+
   // Context value
   const contextValue: GuardianContextValue = {
     reportError,
@@ -336,6 +347,9 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
     lastAnomaly: state.lastAnomaly,
     autoCorrectCount: state.autoCorrectCount,
     lastAutoCorrect: state.lastAutoCorrect,
+    saveContentSnapshot,
+    triggerWhitePageFix,
+    triggerPageBreakFix,
   };
 
   return (
@@ -358,23 +372,3 @@ export const useGuardianContext = (): GuardianContextValue => {
 export const useOptionalGuardianContext = (): GuardianContextValue | null => {
   return useContext(GuardianContext);
 };
-
-/**
- * Convenience HOC that wraps a root component with GuardianProvider and a top-level SmartBoundary.
- */
-export function withGuardian<P extends object>(
-  Component: React.ComponentType<P>,
-  providerProps?: Omit<GuardianProviderProps, 'children'>
-) {
-  const componentName = Component.displayName || Component.name || 'Component';
-  const WrappedComponent: React.FC<P> = (props) => (
-    <GuardianProvider {...providerProps}>
-      <SmartBoundary name={componentName}>
-        <Component {...props} />
-      </SmartBoundary>
-    </GuardianProvider>
-  );
-
-  WrappedComponent.displayName = `withGuardian(${componentName})`;
-  return WrappedComponent;
-}

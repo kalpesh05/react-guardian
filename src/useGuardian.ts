@@ -301,23 +301,25 @@ export const usePerformanceMonitoring = () => {
  * Hook for auto-correct functionality
  */
 export const useAutoCorrect = () => {
-  const { autoCorrectCount, lastAutoCorrect } = useGuardian();
+  const {
+    autoCorrectCount,
+    lastAutoCorrect,
+    saveContentSnapshot: contextSaveSnapshot,
+    triggerWhitePageFix: contextWhitePageFix,
+    triggerPageBreakFix: contextPageBreakFix,
+  } = useGuardian();
 
   const saveContentSnapshot = useCallback(() => {
-    // This would typically be handled by the AutoCorrect instance
-    // For now, we'll just log that it should be saved
-    console.log('Content snapshot should be saved');
-  }, []);
+    contextSaveSnapshot?.();
+  }, [contextSaveSnapshot]);
 
   const triggerWhitePageFix = useCallback(() => {
-    // Trigger white page detection and fix
-    console.log('Triggering white page fix');
-  }, []);
+    contextWhitePageFix?.();
+  }, [contextWhitePageFix]);
 
   const triggerPageBreakFix = useCallback((element: Element) => {
-    // Trigger page break fix for specific element
-    console.log('Triggering page break fix for element:', element);
-  }, []);
+    contextPageBreakFix?.(element);
+  }, [contextPageBreakFix]);
 
   return {
     autoCorrectCount,

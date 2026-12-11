@@ -3,7 +3,8 @@
 // Main exports for react-safeguard package
 
 // Core components
-export { GuardianProvider, withGuardian, useGuardianContext } from './GuardianProvider';
+export { GuardianProvider, useGuardianContext } from './GuardianProvider';
+export { withGuardian } from './withGuardian';
 export {
   SmartBoundary,
   SmartBoundary as SafeSection,
@@ -53,7 +54,7 @@ export type {
 } from './types';
 
 // Version
-export const VERSION = '1.2.0';
+export const VERSION = '1.2.1';
 
 // Default export for convenience
 // export default {

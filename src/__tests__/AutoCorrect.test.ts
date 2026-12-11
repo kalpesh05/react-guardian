@@ -51,4 +51,28 @@ describe('AutoCorrect', () => {
       })
     );
   });
+
+  it('supports on-demand runWhitePageCheck, checkElementBreak, and saveContentSnapshot', () => {
+    const onAutoCorrect = jest.fn();
+    const autoCorrect = new AutoCorrect({
+      enabled: true,
+      whitePageDetection: { enabled: true, threshold: 0.3, checkInterval: 5000 },
+      pageBreakDetection: { enabled: true, selectors: ['main'], minHeight: 100 },
+      visualHealing: { enabled: false, strategies: [] },
+      onAutoCorrect,
+    });
+
+    autoCorrect.saveContentSnapshot();
+    autoCorrect.runWhitePageCheck();
+
+    const div = document.createElement('div');
+    autoCorrect.checkElementBreak(div);
+
+    expect(onAutoCorrect).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'white-page-fix' })
+    );
+    expect(onAutoCorrect).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'page-break-fix', element: div })
+    );
+  });
 });

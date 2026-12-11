@@ -390,9 +390,29 @@ export class AutoCorrect {
   }
 
   /**
+   * Run an on-demand white page diagnostic check.
+   */
+  runWhitePageCheck(): void {
+    this.checkForWhitePage();
+  }
+
+  /**
+   * Run an on-demand page break diagnostic check on a specific element.
+   */
+  checkElementBreak(element: Element): void {
+    if (typeof window === 'undefined' || typeof document === 'undefined') {
+      return;
+    }
+    this.handlePageBreak(element);
+  }
+
+  /**
    * Save content snapshot
    */
   saveContentSnapshot(): void {
+    if (typeof document === 'undefined' || !document.body) {
+      return;
+    }
     this.lastContentSnapshot = document.body.innerHTML;
     this.contentHistory.push(this.lastContentSnapshot);
     

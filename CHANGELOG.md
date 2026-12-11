@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-11
+
+### Added
+- Distributable AI agent skill at `skills/react-safeguard/SKILL.md` (included in npm package `files`)
+- Exact React & Next.js error matching table (`ChunkLoadError`, `#418`/`#423`/`#425`, `Maximum update depth exceeded`) in `README.md` and `llms.txt`
+- On-demand `AutoCorrect.runWhitePageCheck()` and `AutoCorrect.checkElementBreak()` methods with SSR guards and unit tests
+
+### Changed
+- Wired `useAutoCorrect()` to `GuardianProvider`'s `AutoCorrect` instance instead of placeholder `console.log` stubs
+- Extracted `withGuardian` into `src/withGuardian.tsx` to eliminate the `GuardianProvider` ↔ `SmartBoundary` circular dependency
+- Expanded `package.json` `keywords` for AI and npm searchability; updated `README.md` license attribution
+
 ## [1.2.0] - 2026-12-09
 
 ### Added

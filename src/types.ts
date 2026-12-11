@@ -71,6 +71,9 @@ export interface GuardianContextValue {
   lastAnomaly?: LayoutAnomaly;
   autoCorrectCount: number;
   lastAutoCorrect?: AutoCorrectAction;
+  saveContentSnapshot?: () => void;
+  triggerWhitePageFix?: () => void;
+  triggerPageBreakFix?: (element: Element) => void;
 }
 
 export interface GuardianDevOverlayProps {
@@ -169,6 +172,9 @@ export interface UseGuardianReturn {
   lastAnomaly?: LayoutAnomaly;
   autoCorrectCount: number;
   lastAutoCorrect?: AutoCorrectAction;
+  saveContentSnapshot?: () => void;
+  triggerWhitePageFix?: () => void;
+  triggerPageBreakFix?: (element: Element) => void;
 }
 
 // Event types for internal communication

@@ -1,6 +1,6 @@
 {
   "name": "react-safeguard",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "A comprehensive React error boundary and monitoring package with automatic DOM/layout anomaly detection, smart recovery, and event reporting",
   "main": "dist/index.js",
   "module": "dist/index.esm.js",
@@ -24,6 +24,7 @@
   },
   "files": [
     "dist",
+    "skills",
     "README.md",
     "llms.txt"
   ],
@@ -38,17 +39,26 @@
   },
   "keywords": [
     "react",
+    "react-error-boundary",
     "error-boundary",
+    "nextjs",
+    "nextjs-app-router",
+    "react-19",
+    "chunkloaderror",
+    "hydration-error",
+    "circuit-breaker",
+    "crash-recovery",
+    "ai-debugging",
+    "llms-txt",
+    "dev-overlay",
     "monitoring",
     "layout-detection",
     "recovery",
     "error-reporting",
     "typescript",
-    "auto-correct",
     "white-page",
-    "page-break",
     "performance",
-    "guardian"
+    "react-safeguard"
   ],
   "author": "Kalpesh",
   "license": "MIT",

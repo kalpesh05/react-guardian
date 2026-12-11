@@ -101,6 +101,17 @@ function MyApp({ Component, pageProps }: AppProps) {
 export default withGuardian(MyApp);
 ```
 
+## Common React & Next.js Errors Solved
+
+| Error / Symptom | What `react-safeguard` Does |
+|---|---|
+| `ChunkLoadError: Loading chunk ... failed` / `Failed to fetch dynamically imported module` | Classifies as `chunk-load` and performs loop-guarded reload recovery (30s cooldown) |
+| `Hydration failed` / `Text content does not match` / `Minified React error #418`, `#423`, `#425` | Classifies as `hydration` and generates a structured AI fix prompt with component stack |
+| `Maximum update depth exceeded` / infinite `useEffect` or `resetKeys` crash loop | Trips the rapid-crash circuit breaker (`3` crashes in `5s`) so the browser tab doesn't freeze |
+| Unhandled `fetch` / `unhandledrejection` or render crashes | Captured globally by `GuardianProvider` and surfaced in `GuardianDevOverlay` (`react-safeguard/dev`) |
+
+> **For AI Coding Agents:** `react-safeguard` ships `llms.txt` and an agent skill (`skills/react-safeguard/SKILL.md`) inside the npm package.
+
 ## Quick Reference
 
 | Feature | Component/Hook | Use Case |
@@ -1367,7 +1378,7 @@ import { SmartBoundary } from 'react-safeguard';
 
 ## License
 
-MIT © [Your Name](https://github.com/your-username)
+MIT © [Kalpesh](https://github.com/kalpesh05)
 
 ## Support
 
