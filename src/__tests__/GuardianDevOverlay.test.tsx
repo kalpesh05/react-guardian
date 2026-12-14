@@ -41,6 +41,14 @@ describe('GuardianDevOverlay', () => {
     const dialog = screen.getByRole('dialog', { name: 'Guardian Inspector' });
     expect(dialog).toBeInTheDocument();
     expect(within(dialog).getByText('Overlay test crash')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Component:/)).toBeInTheDocument();
+    expect(within(dialog).getAllByText(/Thrower/).length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText(/Page:/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Where:/)).toBeInTheDocument();
+
+    const showStackBtn = within(dialog).getByRole('button', { name: 'Show Stack' });
+    fireEvent.click(showStackBtn);
+    expect(within(dialog).getByRole('button', { name: 'Hide Stack' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy for AI' }));
     await waitFor(() => {
@@ -60,5 +68,21 @@ describe('GuardianDevOverlay', () => {
     );
 
     expect(container.firstChild).toBeNull();
+  });
+
+  it('allows verifying setup via Test Capture button when 0 issues exist', () => {
+    render(
+      <GuardianProvider>
+        <GuardianDevOverlay />
+      </GuardianProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardian: 0 issues' }));
+    const dialog = screen.getByRole('dialog', { name: 'Guardian Inspector' });
+    expect(within(dialog).getByText(/Active — watching render errors/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Test Capture' }));
+    expect(screen.getByRole('button', { name: 'Guardian: 1 issue' })).toBeInTheDocument();
+    expect(within(dialog).getByText('Guardian test error — monitoring is active!')).toBeInTheDocument();
   });
 });

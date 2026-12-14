@@ -37,6 +37,8 @@ yarn add react-safeguard
 
 ## 10-Second Quick Start (AI Agents & Humans)
 
+Wrap your app with zero required props:
+
 ```tsx
 import { GuardianProvider, SafeSection } from 'react-safeguard';
 import { GuardianDevOverlay } from 'react-safeguard/dev';
@@ -44,7 +46,7 @@ import { GuardianDevOverlay } from 'react-safeguard/dev';
 export function App() {
   return (
     <GuardianProvider>
-      <SafeSection name="AppRoot" resetKeys={[userId]} onReset={() => refetch()}>
+      <SafeSection name="AppRoot">
         <YourApp />
       </SafeSection>
       <GuardianDevOverlay />
@@ -58,6 +60,45 @@ Or wrap your root component in a single line:
 ```tsx
 import { withGuardian } from 'react-safeguard';
 export default withGuardian(App);
+```
+
+### How to Verify It's Working
+
+1. **Check Your Browser Console (Dev Mode):** As soon as `<GuardianProvider>` or `withGuardian(App)` mounts in development, it logs a confirmation message:
+   ```text
+   [react-safeguard] Active — watching render errors, unhandled rejections, and console.error / console.warn.
+   ```
+   *(Silent in production; pass `debug={false}` to silence in dev.)*
+2. **Check the Dev Pill:** If you added `<GuardianDevOverlay />`, a green **`Guardian: 0 issues`** pill appears in the bottom-right corner.
+3. **Click `Test Capture`:** Click the pill to open the Inspector and press **`Test Capture`** — the pill turns red (`Guardian: 1 issue`), proving the provider, overlay, and reporter are wired up.
+4. **Check Red Console Errors / Warnings:** Run `console.error('test')` or `console.warn('test')` in DevTools — `GuardianProvider` captures both automatically along with a stack trace showing **where** the log came from (`captureConsole` is enabled by default; pass `captureConsole={false}` or `captureConsole={{ error: true, warn: false }}` to customize).
+
+### What Every Piece Does (No Guesswork)
+
+| Export / Prop | Plain-English Purpose | Required? |
+|---|---|---|
+| `<GuardianProvider>` | Root wrapper that listens for global `window` errors, unhandled promise rejections, `console.error`, and `console.warn`. | Yes (or use `withGuardian`) |
+| `<SafeSection>` / `<SmartBoundary>` | React Error Boundary that catches component render crashes, classifies them, shows a fallback UI with **Copy AI Fix Prompt**, and prevents infinite crash loops. (`SafeSection` is an alias for `SmartBoundary`.) | Recommended |
+| `withGuardian(App)` | 1-line shortcut that wraps your component with `<GuardianProvider>` + `<SmartBoundary>` automatically. | Alternative to manual wrapping |
+| `<GuardianDevOverlay />` (`react-safeguard/dev`) | Floating dev-only pill (`Guardian: 0 issues`) to inspect caught errors, console warnings, and layout anomalies, with **Test Capture** and **Copy for AI**. Auto-hidden in production. | Optional (recommended in dev) |
+| `resetKeys={[...]}` | Optional array on `<SafeSection>` (e.g. `[userId]`, `[pathname]`). When any value changes, a crashed boundary automatically resets and re-renders without clicking "Try Again". | Optional |
+| `onReset={() => ...}` | Optional callback that runs when a boundary resets (via `resetKeys` or clicking "Try Again") so you can refetch data or clear stale state. | Optional |
+| `captureConsole` | Captures `console.error` & `console.warn` with stack traces (default `true`). Pass `false` or `{ error: true, warn: false }` to customize. | Optional (default `true`) |
+| `debug` | Prints the `[react-safeguard] Active...` confirmation in `console.info` during development (default `true` in `development`, `false` in production). | Optional |
+| `reporter` | Sends caught errors in batches to your backend endpoint (`{ endpoint, apiKey }`) or `customReporter`. | Optional |
+| `layoutWatcher` / `autoCorrect` | Opt-in DOM/layout anomaly & white-screen detection (`enabled: false` by default). | Optional |
+
+### What is `resetKeys`? (Optional)
+
+You **do not** need `resetKeys` to get started. It is an optional array of values (like `[userId]`, `[pathname]`, or `[selectedTab]`) on `<SafeSection>` / `<SmartBoundary>`:
+
+- **Without `resetKeys`:** If a section crashes, it stays on the fallback card until the user clicks **"Try Again"**.
+- **With `resetKeys={[userId]}`:** Whenever any value in the array changes (for example, navigating from `/users/1` to `/users/2` or switching tabs), the boundary **automatically clears the error and re-renders** the section — and calls `onReset?.()` if provided.
+
+```tsx
+<SafeSection name="UserProfile" resetKeys={[userId]} onReset={() => refetchUser()}>
+  <UserProfile userId={userId} />
+</SafeSection>
 ```
 
 > **AI-First + Human-Friendly:** When a section crashes in development, the fallback card classifies the error (`Render Error`, `Network Error`, `Chunk Load Error`, `Hydration Mismatch`), pauses auto-retry if a rapid crash loop occurs, and provides a **"Copy AI Fix Prompt"** button so anyone can paste the exact fix context into Cursor, Lovable, Bolt, or Antigravity.

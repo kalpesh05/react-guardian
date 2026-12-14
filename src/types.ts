@@ -3,12 +3,22 @@ import { ReactNode, ComponentType } from 'react';
 // Core error types
 export type GuardianErrorCategory = 'chunk-load' | 'network' | 'hydration' | 'render';
 
+export type GuardianErrorSource =
+  | 'boundary'
+  | 'window-error'
+  | 'unhandled-rejection'
+  | 'console-error'
+  | 'console-warn'
+  | 'manual';
+
 export interface GuardianError {
   message: string;
   stack?: string;
   componentStack?: string;
   errorBoundary?: string;
   category?: GuardianErrorCategory;
+  severity?: 'error' | 'warning';
+  source?: GuardianErrorSource;
   timestamp: number;
   userId?: string;
   sessionId?: string;
@@ -81,10 +91,19 @@ export interface GuardianDevOverlayProps {
   position?: 'bottom-right' | 'bottom-left';
 }
 
+// Console capture configuration
+export interface ConsoleCaptureConfig {
+  error?: boolean;
+  warn?: boolean;
+}
+
 // Guardian provider props
 export interface GuardianProviderProps {
   children: ReactNode;
   reporter?: ReporterConfig;
+  captureConsole?: boolean | ConsoleCaptureConfig;
+  /** Logs a one-time startup confirmation to console.info (defaults to true in development). */
+  debug?: boolean;
   recovery?: {
     enabled?: boolean;
     strategies?: RecoveryStrategy[];

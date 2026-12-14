@@ -4,6 +4,70 @@ export interface FormatAIPromptOptions {
   boundaryName?: string;
 }
 
+export interface ErrorInsight {
+  category: GuardianErrorCategory;
+  severity: 'error' | 'warning';
+  source: string;
+  page?: string;
+  component?: string;
+  location?: string;
+  time: string;
+}
+
+/**
+ * Extracts human-readable insight (page, component, file/line, category, time) from a GuardianError.
+ */
+export function extractErrorInsight(error: GuardianError): ErrorInsight {
+  const category = error.category || classifyError(error);
+  const severity = error.severity || 'error';
+  const source = error.source || (error.errorBoundary ? 'boundary' : 'runtime');
+
+  let page: string | undefined;
+  if (error.url) {
+    try {
+      const parsed = new URL(error.url);
+      page = `${parsed.pathname}${parsed.search}` || '/';
+    } catch {
+      page = error.url;
+    }
+  }
+
+  let component: string | undefined = error.errorBoundary;
+  if (error.componentStack) {
+    const match = error.componentStack.match(/^\s*(?:at|in)\s+([A-Za-z0-9_$.]+)/m);
+    if (match && match[1]) {
+      component = match[1];
+    }
+  }
+
+  let location: string | undefined;
+  if (error.metadata?.filename) {
+    const line = error.metadata.lineno ? `:${error.metadata.lineno}` : '';
+    location = `${error.metadata.filename}${line}`;
+  } else if (error.stack) {
+    const frameLines = error.stack
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith('at ') || l.includes('@'));
+    const appFrame = frameLines.find((l) => !l.includes('node_modules')) || frameLines[0];
+    if (appFrame) {
+      location = appFrame.replace(/^at\s+/, '');
+    }
+  }
+
+  const time = new Date(error.timestamp || Date.now()).toLocaleTimeString();
+
+  return {
+    category,
+    severity,
+    source,
+    page,
+    component,
+    location,
+    time,
+  };
+}
+
 /**
  * Classifies a runtime error into a predictable category for recovery & AI diagnostics.
  */

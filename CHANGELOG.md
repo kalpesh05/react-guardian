@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
+### Added
+- **Console error & warning capture (`captureConsole`):** `GuardianProvider` now captures `console.error` and `console.warn` by default (configurable via `captureConsole={false}` or `{ error, warn }`), with caller stack traces for string-only logs, React boundary duplicate noise filtering, and a re-entrancy guard.
+- **Dev console startup confirmation (`debug`):** `GuardianProvider` logs a one-time `console.info` confirmation in development (`NODE_ENV === 'development'`, silent in production) so developers know monitoring is active.
+- **Total human-readable error insight (`extractErrorInsight`):** `GuardianDevOverlay` and `SmartBoundary` (`DefaultFallback`) now display `Component`, `Page`, `Where` (top non-`node_modules` frame), category/source badges, timestamp, and an expandable stack trace (`Show Stack` / `Technical Details`) alongside the 1-click AI fix prompt.
+- **1-click setup verification (`Test Capture`):** Added a `Test Capture` button and active-status message in `GuardianDevOverlay` so new users can verify their setup in seconds.
+
+### Changed
+- Improved `README.md` for npm with a zero-prop 10-Second Quick Start, **"How to Verify It's Working"**, **"What is `resetKeys`? (Optional)"**, and a **"What Every Piece Does (No Guesswork)"** reference table.
+- Tagged `GuardianError` entries with optional `severity` (`'error' | 'warning'`) and `source` (`'boundary' | 'window-error' | 'unhandled-rejection' | 'console-error' | 'console-warn' | 'manual'`).
+
 ## [1.2.1] - 2026-12-11
 
 ### Added

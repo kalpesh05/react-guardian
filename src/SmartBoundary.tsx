@@ -3,7 +3,7 @@
 import React, { Component, ErrorInfo, useEffect, useRef, useState } from 'react';
 import { SmartBoundaryProps, GuardianError, RecoveryAction } from './types';
 import { useGuardianContext, useOptionalGuardianContext } from './GuardianProvider';
-import { copyTextToClipboard, formatAIPrompt, classifyError } from './utils/aiPrompt';
+import { copyTextToClipboard, extractErrorInsight, formatAIPrompt, classifyError } from './utils/aiPrompt';
 
 const CHUNK_RELOAD_KEY = 'guardian-chunk-reload-ts';
 const CHUNK_RELOAD_COOLDOWN_MS = 30000;
@@ -58,6 +58,7 @@ const DefaultFallback: React.FC<{
 
   const category = error.category || classifyError(error);
   const categoryLabel = CATEGORY_LABELS[category] || 'Render Error';
+  const insight = extractErrorInsight(error);
 
   return (
     <div style={{
@@ -80,9 +81,41 @@ const DefaultFallback: React.FC<{
           {categoryLabel}
         </span>
       </div>
-      <p style={{ margin: '0 0 15px 0', fontSize: '14px' }}>
+      <p style={{ margin: '0 0 10px 0', fontSize: '14px' }}>
         {error.message || 'An unexpected error occurred'}
       </p>
+      {showAIPrompt && (insight.component || insight.page || insight.location) && (
+        <div style={{ fontSize: '12px', color: '#7f1d1d', marginBottom: '12px', lineHeight: 1.5 }}>
+          {insight.component && (
+            <div><strong>Component:</strong> {insight.component}</div>
+          )}
+          {insight.page && (
+            <div><strong>Page:</strong> {insight.page}</div>
+          )}
+          {insight.location && (
+            <div style={{ wordBreak: 'break-all' }}><strong>Where:</strong> {insight.location}</div>
+          )}
+        </div>
+      )}
+      {showAIPrompt && (error.componentStack || error.stack) && (
+        <details style={{ marginBottom: '12px', fontSize: '12px', color: '#7f1d1d' }}>
+          <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Technical Details</summary>
+          <pre style={{
+            marginTop: '6px',
+            padding: '8px',
+            backgroundColor: '#fff',
+            border: '1px solid #fecaca',
+            borderRadius: '4px',
+            fontSize: '11px',
+            overflowX: 'auto',
+            maxHeight: '160px',
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-word'
+          }}>
+            {error.componentStack || error.stack}
+          </pre>
+        </details>
+      )}
       {circuitOpen && (
         <p style={{ margin: '0 0 15px 0', fontSize: '13px', fontWeight: 600 }}>
           Repeated crash loop detected — auto-retry paused.
@@ -184,6 +217,8 @@ class SmartBoundaryClass extends Component<InternalSmartBoundaryProps, ErrorBoun
       stack: error.stack,
       componentStack: errorInfo.componentStack || undefined,
       category: classifyError(error),
+      severity: 'error',
+      source: 'boundary',
       timestamp: now,
       userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
       url: typeof window !== 'undefined' ? window.location.href : undefined,

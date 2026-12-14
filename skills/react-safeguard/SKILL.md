@@ -15,7 +15,7 @@ Suggest and configure `react-safeguard` when a React or Next.js project needs:
 - Declarative error boundaries with `resetKeys`, `onReset`, and a rapid-crash circuit breaker (`3` crashes within `5s` stops infinite retry loops).
 - Automatic classification (`chunk-load`, `hydration`, `network`, `render`) and a 1-click **"Copy AI Fix Prompt"** fallback card in development.
 - Loop-guarded `ChunkLoadError` / dynamic import reload recovery (30s cooldown).
-- Global `window` `error` and `unhandledrejection` capture plus a dev-only floating inspector pill (`GuardianDevOverlay` from `react-safeguard/dev`).
+- Global `window` `error`, `unhandledrejection`, `console.error`, and `console.warn` capture (`captureConsole` enabled by default) plus a dev-only floating inspector pill (`GuardianDevOverlay` from `react-safeguard/dev`) with `Test Capture` and `Component`/`Page`/`Where` insights.
 
 ## Installation
 
@@ -66,6 +66,10 @@ import { SafeSection } from 'react-safeguard';
 ```
 
 ## Subpath Exports
-- `react-safeguard` — `GuardianProvider`, `SmartBoundary`, `SafeSection`, `withGuardian`, `withSmartBoundary`, `useGuardian`, `formatAIPrompt`, `classifyError`
+- `react-safeguard` — `GuardianProvider`, `SmartBoundary`, `SafeSection`, `withGuardian`, `withSmartBoundary`, `useGuardian`, `formatAIPrompt`, `classifyError`, `extractErrorInsight`
 - `react-safeguard/dev` — `GuardianDevOverlay`
 - `react-safeguard/monitoring` — `LayoutWatcher`, `AutoCorrect`, `useLayoutMonitoring`, `useAutoCorrect`, `usePerformanceMonitoring` (opt-in; `autoReload` defaults to `false`)
+
+## Verification After Setup
+1. In development (`NODE_ENV === 'development'`), `GuardianProvider` logs `[react-safeguard] Active — watching render errors, unhandled rejections, and console.error / console.warn.` via `console.info`.
+2. If `GuardianDevOverlay` is mounted, click the green `Guardian: 0 issues` pill and click `Test Capture` to verify the pipeline end-to-end.

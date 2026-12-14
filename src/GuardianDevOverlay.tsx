@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useOptionalGuardianContext } from './GuardianProvider';
 import { GuardianDevOverlayProps, LayoutAnomaly } from './types';
-import { copyTextToClipboard, formatAIPrompt } from './utils/aiPrompt';
+import { copyTextToClipboard, extractErrorInsight, formatAIPrompt } from './utils/aiPrompt';
 
 function formatAnomalyPrompt(anomaly: LayoutAnomaly): string {
   return [
@@ -24,7 +24,12 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
   const ctx = useOptionalGuardianContext();
   const [open, setOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const toggleExpanded = (id: string) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   useEffect(() => {
     return () => {
@@ -95,6 +100,28 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
           >
             <strong>Guardian Inspector ({totalIssues})</strong>
             <div style={{ display: 'flex', gap: '6px' }}>
+              <button
+                type="button"
+                onClick={() =>
+                  ctx.reportError({
+                    message: 'Guardian test error — monitoring is active!',
+                    severity: 'error',
+                    source: 'manual',
+                    timestamp: Date.now(),
+                  })
+                }
+                style={{
+                  background: '#1f2937',
+                  color: '#93c5fd',
+                  border: '1px solid #374151',
+                  borderRadius: '4px',
+                  padding: '4px 8px',
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                }}
+              >
+                Test Capture
+              </button>
               {totalIssues > 0 && ctx.clearIssues && (
                 <button
                   type="button"
@@ -129,39 +156,122 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
           </div>
 
           {totalIssues === 0 ? (
-            <p style={{ margin: 0, color: '#9ca3af' }}>No runtime errors or layout anomalies caught.</p>
+            <p style={{ margin: 0, color: '#9ca3af' }}>
+              Active — watching render errors, console &amp; rejections. No issues caught yet.
+            </p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {errors.map((err, idx) => {
                 const id = `err-${err.timestamp}-${idx}`;
+                const insight = extractErrorInsight(err);
+                const isWarning = insight.severity === 'warning';
+                const isExpanded = Boolean(expandedIds[id]);
+                const hasStack = Boolean(err.componentStack || err.stack);
+
                 return (
                   <div
                     key={id}
                     style={{
                       backgroundColor: '#1f2937',
-                      borderLeft: '3px solid #ef4444',
+                      borderLeft: `3px solid ${isWarning ? '#f59e0b' : '#ef4444'}`,
                       borderRadius: '6px',
                       padding: '8px',
                     }}
                   >
-                    <div style={{ fontWeight: 600, marginBottom: '4px', wordBreak: 'break-word' }}>
+                    <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginBottom: '4px', fontSize: '10px' }}>
+                      <span
+                        style={{
+                          padding: '1px 6px',
+                          borderRadius: '999px',
+                          backgroundColor: isWarning ? '#78350f' : '#7f1d1d',
+                          color: isWarning ? '#fde68a' : '#fecaca',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {isWarning ? 'WARN' : insight.category.toUpperCase()}
+                      </span>
+                      <span
+                        style={{
+                          padding: '1px 6px',
+                          borderRadius: '999px',
+                          backgroundColor: '#374151',
+                          color: '#d1d5db',
+                        }}
+                      >
+                        {insight.source}
+                      </span>
+                      <span style={{ color: '#9ca3af', marginLeft: 'auto' }}>{insight.time}</span>
+                    </div>
+
+                    <div style={{ fontWeight: 600, marginBottom: '6px', wordBreak: 'break-word' }}>
                       {err.message}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(id, formatAIPrompt(err))}
-                      style={{
-                        background: '#2563eb',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '4px',
-                        padding: '4px 8px',
-                        cursor: 'pointer',
-                        fontSize: '11px',
-                      }}
-                    >
-                      {copiedId === id ? 'Copied!' : 'Copy for AI'}
-                    </button>
+
+                    <div style={{ fontSize: '11px', color: '#9ca3af', marginBottom: '6px', lineHeight: 1.4 }}>
+                      {insight.component && (
+                        <div><strong style={{ color: '#d1d5db' }}>Component:</strong> {insight.component}</div>
+                      )}
+                      {insight.page && (
+                        <div style={{ wordBreak: 'break-all' }}><strong style={{ color: '#d1d5db' }}>Page:</strong> {insight.page}</div>
+                      )}
+                      {insight.location && (
+                        <div style={{ wordBreak: 'break-all' }}><strong style={{ color: '#d1d5db' }}>Where:</strong> {insight.location}</div>
+                      )}
+                    </div>
+
+                    {isExpanded && hasStack && (
+                      <pre
+                        style={{
+                          margin: '0 0 8px 0',
+                          padding: '6px',
+                          backgroundColor: '#030712',
+                          color: '#e5e7eb',
+                          borderRadius: '4px',
+                          fontSize: '10px',
+                          overflowX: 'auto',
+                          maxHeight: '140px',
+                          whiteSpace: 'pre-wrap',
+                          wordBreak: 'break-word',
+                        }}
+                      >
+                        {err.componentStack || err.stack}
+                      </pre>
+                    )}
+
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(id, formatAIPrompt(err))}
+                        style={{
+                          background: '#2563eb',
+                          color: 'white',
+                          border: 'none',
+                          borderRadius: '4px',
+                          padding: '4px 8px',
+                          cursor: 'pointer',
+                          fontSize: '11px',
+                        }}
+                      >
+                        {copiedId === id ? 'Copied!' : 'Copy for AI'}
+                      </button>
+                      {hasStack && (
+                        <button
+                          type="button"
+                          onClick={() => toggleExpanded(id)}
+                          style={{
+                            background: '#374151',
+                            color: '#e5e7eb',
+                            border: 'none',
+                            borderRadius: '4px',
+                            padding: '4px 8px',
+                            cursor: 'pointer',
+                            fontSize: '11px',
+                          }}
+                        >
+                          {isExpanded ? 'Hide Stack' : 'Show Stack'}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}

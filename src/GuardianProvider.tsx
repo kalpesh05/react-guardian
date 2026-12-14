@@ -90,6 +90,42 @@ function guardianReducer(state: GuardianState, action: GuardianAction): Guardian
   }
 }
 
+// Helper to format console arguments safely
+function formatConsoleArgs(args: unknown[]): { message: string; stack?: string } {
+  let stack: string | undefined;
+  const parts = args.map((arg) => {
+    if (arg instanceof Error) {
+      if (!stack && arg.stack) {
+        stack = arg.stack;
+      }
+      return arg.message ? `${arg.name}: ${arg.message}` : arg.name || 'Error';
+    }
+    if (typeof arg === 'string') {
+      return arg;
+    }
+    if (typeof arg === 'object' && arg !== null) {
+      try {
+        return JSON.stringify(arg);
+      } catch {
+        return String(arg);
+      }
+    }
+    return String(arg);
+  });
+
+  const joined = parts.join(' ').trim() || 'Console message';
+  const message = joined.length > 2000 ? `${joined.slice(0, 2000)}...` : joined;
+  return { message, stack };
+}
+
+function isReactBoundaryNoise(message: string): boolean {
+  return (
+    message.startsWith('The above error occurred in the ') ||
+    message.startsWith('Consider adding an error boundary to your tree') ||
+    message.startsWith('Error: Uncaught [')
+  );
+}
+
 // Create context
 const GuardianContext = createContext<GuardianContextValue | null>(null);
 
@@ -97,6 +133,8 @@ const GuardianContext = createContext<GuardianContextValue | null>(null);
 export const GuardianProvider: React.FC<GuardianProviderProps> = ({
   children,
   reporter,
+  captureConsole = true,
+  debug = process.env.NODE_ENV === 'development',
   recovery,
   layoutWatcher,
   autoCorrect,
@@ -246,6 +284,8 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
       const error: GuardianError = {
         message: event.message,
         stack: event.error?.stack,
+        severity: 'error',
+        source: 'window-error',
         timestamp: Date.now(),
         userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
         url: window.location.href,
@@ -263,6 +303,8 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
       const error: GuardianError = {
         message: `Unhandled Promise Rejection: ${event.reason}`,
         stack: event.reason?.stack,
+        severity: 'error',
+        source: 'unhandled-rejection',
         timestamp: Date.now(),
         userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
         url: window.location.href,
@@ -283,6 +325,107 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
       window.removeEventListener('unhandledrejection', handleUnhandledRejection);
     };
   }, [reportError, getSessionId]);
+
+  // Console error & warning capture
+  const isCapturingConsoleRef = useRef(false);
+  const captureConsoleError =
+    captureConsole === true ||
+    (typeof captureConsole === 'object' && captureConsole !== null && (captureConsole.error ?? true));
+  const captureConsoleWarn =
+    captureConsole === true ||
+    (typeof captureConsole === 'object' && captureConsole !== null && (captureConsole.warn ?? true));
+
+  useEffect(() => {
+    if (typeof console === 'undefined' || (!captureConsoleError && !captureConsoleWarn)) {
+      return;
+    }
+
+    const originalError = console.error;
+    const originalWarn = console.warn;
+
+    const captureCall = (
+      severity: 'error' | 'warning',
+      source: 'console-error' | 'console-warn',
+      args: unknown[]
+    ) => {
+      if (isCapturingConsoleRef.current) {
+        return;
+      }
+
+      const { message, stack } = formatConsoleArgs(args);
+      if (isReactBoundaryNoise(message)) {
+        return;
+      }
+
+      // Capture caller stack even when console.error/warn was called with strings only
+      let resolvedStack = stack;
+      if (!resolvedStack) {
+        const rawStack = new Error(message).stack;
+        if (rawStack) {
+          const lines = rawStack.split('\n');
+          // Drop Error header + internal captureCall/console wrapper frames
+          resolvedStack = [lines[0], ...lines.slice(3)].join('\n');
+        }
+      }
+
+      isCapturingConsoleRef.current = true;
+      try {
+        reportError({
+          message,
+          stack: resolvedStack,
+          severity,
+          source,
+          timestamp: Date.now(),
+          userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+          url: typeof window !== 'undefined' ? window.location.href : undefined,
+          sessionId: getSessionId(),
+          metadata: {
+            type: source,
+          },
+        });
+      } finally {
+        isCapturingConsoleRef.current = false;
+      }
+    };
+
+    if (captureConsoleError) {
+      console.error = (...args: unknown[]) => {
+        originalError.apply(console, args);
+        captureCall('error', 'console-error', args);
+      };
+    }
+
+    if (captureConsoleWarn) {
+      console.warn = (...args: unknown[]) => {
+        originalWarn.apply(console, args);
+        captureCall('warning', 'console-warn', args);
+      };
+    }
+
+    return () => {
+      if (captureConsoleError) {
+        console.error = originalError;
+      }
+      if (captureConsoleWarn) {
+        console.warn = originalWarn;
+      }
+    };
+  }, [captureConsoleError, captureConsoleWarn, reportError, getSessionId]);
+
+  // One-time dev startup confirmation in browser console
+  useEffect(() => {
+    if (!debug || typeof window === 'undefined' || typeof console === 'undefined') {
+      return;
+    }
+    const consoleTargets = [
+      captureConsoleError ? 'console.error' : null,
+      captureConsoleWarn ? 'console.warn' : null,
+    ].filter(Boolean);
+    const consoleSummary = consoleTargets.length > 0 ? `, and ${consoleTargets.join(' / ')}` : '';
+    console.info(
+      `[react-safeguard] Active — watching render errors, unhandled rejections${consoleSummary}.`
+    );
+  }, [debug, captureConsoleError, captureConsoleWarn]);
 
   // Start/stop layout watcher (opt-in: enabled === true)
   useEffect(() => {

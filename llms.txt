@@ -36,14 +36,14 @@ export default withGuardian(App);
 ```
 
 ## Key Exports (`react-safeguard`)
-- `GuardianProvider` — Global context & `window` error/unhandledrejection capture. Zero required props.
-- `SmartBoundary` (alias `SafeSection`) — Error boundary with `resetKeys`, `onReset`, error classification (`chunk-load`, `network`, `hydration`, `render`), rapid-crash circuit breaker, and dev-mode **"Copy AI Fix Prompt"** button (`showAIPrompt?: boolean`).
+- `GuardianProvider` — Global context & `window` error, `unhandledrejection`, `console.error`, and `console.warn` capture (`captureConsole` defaults to `true`; `debug` logs a dev startup confirmation). Zero required props.
+- `SmartBoundary` (alias `SafeSection`) — Error boundary with `resetKeys`, `onReset`, error classification (`chunk-load`, `network`, `hydration`, `render`), rapid-crash circuit breaker, human insight (`Component`, `Page`, `Where`, `Technical Details`), and dev-mode **"Copy AI Fix Prompt"** button (`showAIPrompt?: boolean`).
 - `withGuardian(Component, providerProps?)` — Wraps a root component in `GuardianProvider` + `SmartBoundary`.
 - `withSmartBoundary(Component, boundaryProps?)` — Wraps an individual component in `SmartBoundary`.
-- `formatAIPrompt(error)` / `classifyError(error)` — Helpers for custom fallbacks.
+- `formatAIPrompt(error)` / `classifyError(error)` / `extractErrorInsight(error)` — Helpers for custom fallbacks and diagnostics.
 
 ## Subpath Exports
-- `react-safeguard/dev`: `GuardianDevOverlay` (floating dev-only inspector pill with "Copy for AI" and "Clear").
+- `react-safeguard/dev`: `GuardianDevOverlay` (floating dev-only inspector pill with `Test Capture`, `Component`/`Page`/`Where` insights, `Show Stack`, `Copy for AI`, and `Clear`).
 - `react-safeguard/monitoring`: `LayoutWatcher`, `AutoCorrect`, `useLayoutMonitoring`, `useAutoCorrect`, `usePerformanceMonitoring` (all opt-in; `autoReload` defaults to `false`).
 
 ## Agent Skill

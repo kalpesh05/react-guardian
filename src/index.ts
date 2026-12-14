@@ -28,12 +28,15 @@ export { Reporter } from './Reporter';
 export { LayoutWatcher } from './LayoutWatcher';
 export { RecoveryEngine } from './RecoveryEngine';
 export { AutoCorrect } from './AutoCorrect';
-export { formatAIPrompt, classifyError } from './utils/aiPrompt';
+export { formatAIPrompt, classifyError, extractErrorInsight } from './utils/aiPrompt';
 
 // Types
+export type { ErrorInsight, FormatAIPromptOptions } from './utils/aiPrompt';
 export type {
   GuardianError,
   GuardianErrorCategory,
+  GuardianErrorSource,
+  ConsoleCaptureConfig,
   LayoutAnomaly,
   RecoveryAction,
   RecoveryStrategy,
@@ -54,7 +57,7 @@ export type {
 } from './types';
 
 // Version
-export const VERSION = '1.2.1';
+export const VERSION = '1.3.0';
 
 // Default export for convenience
 // export default {
