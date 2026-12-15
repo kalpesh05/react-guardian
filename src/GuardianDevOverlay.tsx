@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useOptionalGuardianContext } from './GuardianProvider';
-import { GuardianDevOverlayProps, LayoutAnomaly } from './types';
+import { AutofixSuggestion, GuardianDevOverlayProps, GuardianError, LayoutAnomaly } from './types';
 import { copyTextToClipboard, extractErrorInsight, formatAIPrompt, getFixSuggestion } from './utils/aiPrompt';
 
 function formatAnomalyPrompt(anomaly: LayoutAnomaly): string {
@@ -25,6 +25,10 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
   const [open, setOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [aiLoadingId, setAiLoadingId] = useState<string | null>(null);
+  const [aiResults, setAiResults] = useState<Record<string, AutofixSuggestion>>({});
+  const [aiErrors, setAiErrors] = useState<Record<string, string>>({});
+  const [appliedIds, setAppliedIds] = useState<Record<string, boolean>>({});
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const toggleExpanded = (id: string) => {
@@ -56,6 +60,65 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
         clearTimeout(timerRef.current);
       }
       timerRef.current = setTimeout(() => setCopiedId(null), 2000);
+    }
+  };
+
+  const autofixEndpoint = ctx.autofix?.enabled ? ctx.autofix.endpoint : undefined;
+
+  const handleExplainAndFix = async (id: string, err: GuardianError) => {
+    if (!autofixEndpoint) return;
+    setAiLoadingId(id);
+    setAiErrors((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    try {
+      const res = await fetch(autofixEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'analyze', error: err }),
+      });
+      const data = (await res.json()) as { suggestion?: AutofixSuggestion; error?: string };
+      if (!res.ok || !data.suggestion) {
+        throw new Error(data.error || `Autofix request failed (${res.status})`);
+      }
+      setAiResults((prev) => ({ ...prev, [id]: data.suggestion as AutofixSuggestion }));
+      ctx.autofix?.onSuggestion?.(data.suggestion);
+    } catch (e) {
+      setAiErrors((prev) => ({
+        ...prev,
+        [id]: e instanceof Error ? e.message : 'Failed to analyze error',
+      }));
+    } finally {
+      setAiLoadingId(null);
+    }
+  };
+
+  const handleApplyFix = async (id: string, suggestion: AutofixSuggestion) => {
+    const targetEndpoint = ctx.autofix?.applyEndpoint || autofixEndpoint;
+    if (!targetEndpoint || !suggestion.filePath || !suggestion.replacement) return;
+    try {
+      const res = await fetch(targetEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'apply',
+          filePath: suggestion.filePath,
+          target: suggestion.replacement.target,
+          code: suggestion.replacement.code,
+        }),
+      });
+      const data = (await res.json()) as { applied?: boolean; reason?: string; error?: string };
+      if (!res.ok || !data.applied) {
+        throw new Error(data.reason || data.error || 'Could not apply patch');
+      }
+      setAppliedIds((prev) => ({ ...prev, [id]: true }));
+    } catch (e) {
+      setAiErrors((prev) => ({
+        ...prev,
+        [id]: e instanceof Error ? e.message : 'Failed to apply patch',
+      }));
     }
   };
 
@@ -272,7 +335,126 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
                       </pre>
                     )}
 
+                    {aiErrors[id] && (
+                      <div
+                        style={{
+                          fontSize: '11px',
+                          color: '#fca5a5',
+                          marginBottom: '6px',
+                        }}
+                      >
+                        {aiErrors[id]}
+                      </div>
+                    )}
+
+                    {aiResults[id] && (
+                      <div
+                        style={{
+                          fontSize: '11px',
+                          backgroundColor: '#0f172a',
+                          border: '1px solid #334155',
+                          borderRadius: '6px',
+                          padding: '8px',
+                          marginBottom: '8px',
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                          <strong style={{ color: '#a7f3d0' }}>AI Diagnosis</strong>
+                          <span style={{ color: '#9ca3af', fontSize: '10px' }}>
+                            Confidence: {aiResults[id].confidenceLevel || 'medium'}
+                          </span>
+                        </div>
+                        {aiResults[id].filePath && (
+                          <div style={{ color: '#cbd5e1', fontSize: '10px', marginBottom: '4px' }}>
+                            {aiResults[id].filePath}
+                            {aiResults[id].line ? `:${aiResults[id].line}` : ''}
+                          </div>
+                        )}
+                        <div style={{ color: '#e2e8f0', marginBottom: '6px' }}>
+                          <strong>Root Cause:</strong> {aiResults[id].rootCause || aiResults[id].description}
+                        </div>
+                        {aiResults[id].diff && (
+                          <pre
+                            style={{
+                              margin: '0 0 6px 0',
+                              padding: '6px',
+                              backgroundColor: '#020617',
+                              color: '#86efac',
+                              borderRadius: '4px',
+                              fontSize: '10px',
+                              overflowX: 'auto',
+                              whiteSpace: 'pre-wrap',
+                              wordBreak: 'break-word',
+                            }}
+                          >
+                            {aiResults[id].diff}
+                          </pre>
+                        )}
+                        {aiResults[id].lesson && (
+                          <div style={{ color: '#93c5fd', marginBottom: '6px' }}>
+                            <strong>What You Learn:</strong> {aiResults[id].lesson}
+                          </div>
+                        )}
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                          {aiResults[id].diff && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(`${id}-patch`, aiResults[id].diff || '')}
+                              style={{
+                                background: '#334155',
+                                color: '#f8fafc',
+                                border: 'none',
+                                borderRadius: '4px',
+                                padding: '3px 7px',
+                                cursor: 'pointer',
+                                fontSize: '10px',
+                              }}
+                            >
+                              {copiedId === `${id}-patch` ? 'Patch Copied!' : 'Copy Patch'}
+                            </button>
+                          )}
+                          {aiResults[id].replacement && aiResults[id].filePath && (
+                            <button
+                              type="button"
+                              disabled={Boolean(appliedIds[id])}
+                              onClick={() => handleApplyFix(id, aiResults[id])}
+                              style={{
+                                background: appliedIds[id] ? '#065f46' : '#059669',
+                                color: '#fff',
+                                border: 'none',
+                                borderRadius: '4px',
+                                padding: '3px 7px',
+                                cursor: appliedIds[id] ? 'default' : 'pointer',
+                                fontSize: '10px',
+                              }}
+                            >
+                              {appliedIds[id] ? 'Applied!' : 'Apply Fix'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      {autofixEndpoint && (
+                        <button
+                          type="button"
+                          disabled={aiLoadingId === id}
+                          onClick={() => handleExplainAndFix(id, err)}
+                          style={{
+                            background: '#7c3aed',
+                            color: 'white',
+                            border: 'none',
+                            borderRadius: '4px',
+                            padding: '4px 8px',
+                            cursor: aiLoadingId === id ? 'wait' : 'pointer',
+                            fontSize: '11px',
+                          }}
+                        >
+                          {aiLoadingId === id ? 'Analyzing...' : 'Explain & Fix'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleCopy(id, formatAIPrompt(err))}

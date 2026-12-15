@@ -163,4 +163,88 @@ describe('GuardianDevOverlay', () => {
       })
     ).toBeNull();
   });
+
+  it('calls autofix endpoint on Explain & Fix and renders Root Cause, Diff, Lesson, and Apply Fix', async () => {
+    const originalFetch = window.fetch;
+    const mockFetch = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          suggestion: {
+            id: 'fix_1',
+            type: 'js',
+            description: 'Missing null check in decrypt()',
+            rootCause: 'decrypt() calls str.split() when str is undefined.',
+            diff: "- const parts = str.split(':');\n+ if (!str) return null;",
+            lesson: 'Always guard string helpers against undefined inputs.',
+            filePath: 'src/crypt.js',
+            line: 2,
+            confidence: 0.9,
+            confidenceLevel: 'high',
+            replacement: {
+              target: "const parts = str.split(':');",
+              code: 'if (!str) return null;',
+            },
+          },
+        }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ applied: true, filePath: 'src/crypt.js' }),
+      } as Response);
+    window.fetch = mockFetch as unknown as typeof fetch;
+
+    try {
+      const Trigger: React.FC = () => {
+        const { reportError } = useGuardianContext();
+        return (
+          <button
+            type="button"
+            onClick={() =>
+              reportError({
+                message: "TypeError: Cannot read properties of undefined (reading 'split')",
+                timestamp: Date.now(),
+              })
+            }
+          >
+            Report Bug
+          </button>
+        );
+      };
+
+      render(
+        <GuardianProvider
+          captureConsole={false}
+          debug={false}
+          autofix={{ enabled: true, endpoint: '/api/guardian-fix' }}
+        >
+          <Trigger />
+          <GuardianDevOverlay />
+        </GuardianProvider>
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Report Bug' }));
+      fireEvent.click(screen.getByRole('button', { name: /Guardian: 1 issue/i }));
+      const dialog = screen.getByRole('dialog', { name: 'Guardian Inspector' });
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Explain & Fix' }));
+
+      await waitFor(() => {
+        expect(within(dialog).getByText(/AI Diagnosis/i)).toBeInTheDocument();
+      });
+      expect(within(dialog).getByText(/decrypt\(\) calls str\.split\(\) when str is undefined/i)).toBeInTheDocument();
+      expect(within(dialog).getByText(/Always guard string helpers against undefined inputs/i)).toBeInTheDocument();
+      expect(within(dialog).getByText(/src\/crypt\.js:2/i)).toBeInTheDocument();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Apply Fix' }));
+      await waitFor(() => {
+        expect(within(dialog).getByRole('button', { name: 'Applied!' })).toBeInTheDocument();
+      });
+    } finally {
+      window.fetch = originalFetch;
+    }
+  });
 });

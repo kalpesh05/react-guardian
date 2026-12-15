@@ -26,6 +26,22 @@ const sharedPlugins = [
   }),
 ];
 
+const serverPlugins = [
+  peerDepsExternal(),
+  resolve({
+    preferBuiltins: true,
+  }),
+  commonjs(),
+  typescript({
+    tsconfig: './tsconfig.json',
+    exclude: ['**/*.test.*', '**/*.spec.*'],
+    declaration: true,
+    declarationMap: true,
+    outDir: 'dist',
+  }),
+  terser(),
+];
+
 module.exports = [
   {
     input: 'src/index.ts',
@@ -94,5 +110,34 @@ module.exports = [
     ],
     plugins: sharedPlugins,
     external: ['react', 'react-dom'],
+  },
+  {
+    input: 'src/server/index.ts',
+    output: [
+      {
+        file: 'dist/server.js',
+        format: 'cjs',
+        sourcemap: true,
+      },
+      {
+        file: 'dist/server.esm.js',
+        format: 'esm',
+        sourcemap: true,
+      },
+    ],
+    plugins: serverPlugins,
+    external: ['fs', 'path'],
+  },
+  {
+    input: 'src/cli/devServer.ts',
+    output: [
+      {
+        file: 'dist/cli.js',
+        format: 'cjs',
+        sourcemap: true,
+      },
+    ],
+    plugins: serverPlugins,
+    external: ['fs', 'path', 'http'],
   },
 ];

@@ -90,6 +90,7 @@ export interface GuardianContextValue {
   saveContentSnapshot?: () => void;
   triggerWhitePageFix?: () => void;
   triggerPageBreakFix?: (element: Element) => void;
+  autofix?: AutofixConfig;
 }
 
 export interface GuardianDevOverlayProps {
@@ -119,6 +120,7 @@ export interface GuardianProviderProps {
   children: ReactNode;
   preset?: GuardianPreset;
   reporter?: ReporterConfig;
+  autofix?: AutofixConfig;
   captureConsole?: boolean | ConsoleCaptureConfig;
   captureNetwork?: boolean | NetworkCaptureConfig;
   devOverlay?: boolean | GuardianDevOverlayProps;
@@ -214,6 +216,7 @@ export interface UseGuardianReturn {
   saveContentSnapshot?: () => void;
   triggerWhitePageFix?: () => void;
   triggerPageBreakFix?: (element: Element) => void;
+  autofix?: AutofixConfig;
 }
 
 // Event types for internal communication
@@ -224,7 +227,7 @@ export type GuardianEvent =
   | { type: 'RECOVERY_SUCCESS'; payload: RecoveryAction }
   | { type: 'RECOVERY_FAILURE'; payload: { action: RecoveryAction; error: Error } };
 
-// AI autofix types (future feature)
+// AI autofix types
 export interface AutofixSuggestion {
   id: string;
   type: 'css' | 'js' | 'html' | 'component';
@@ -232,12 +235,23 @@ export interface AutofixSuggestion {
   confidence: number;
   code?: string;
   action?: () => void | Promise<void>;
+  rootCause?: string;
+  diff?: string;
+  lesson?: string;
+  filePath?: string;
+  line?: number;
+  confidenceLevel?: 'high' | 'medium' | 'low';
+  replacement?: {
+    target: string;
+    code: string;
+  };
 }
 
 export interface AutofixConfig {
   enabled: boolean;
   apiKey?: string;
   endpoint?: string;
+  applyEndpoint?: string;
   onSuggestion?: (suggestion: AutofixSuggestion) => void;
 }
 

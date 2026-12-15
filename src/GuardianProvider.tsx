@@ -195,6 +195,7 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
   children,
   preset = 'default',
   reporter,
+  autofix,
   captureConsole = true,
   captureNetwork,
   devOverlay,
@@ -745,6 +746,7 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
     saveContentSnapshot,
     triggerWhitePageFix,
     triggerPageBreakFix,
+    autofix,
   };
 
   const devOverlayProps: GuardianDevOverlayProps | null =
