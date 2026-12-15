@@ -7,12 +7,16 @@ import {
   GuardianError, 
   LayoutAnomaly, 
   RecoveryAction,
-  AutoCorrectAction
+  AutoCorrectAction,
+  GuardianPreset,
+  NetworkCaptureConfig,
+  GuardianDevOverlayProps
 } from './types';
 import { Reporter } from './Reporter';
 import { LayoutWatcher } from './LayoutWatcher';
 import { RecoveryEngine } from './RecoveryEngine';
 import { AutoCorrect } from './AutoCorrect';
+import { GuardianDevOverlay } from './GuardianDevOverlay';
 
 // Initial state
 interface GuardianState {
@@ -126,14 +130,69 @@ function isReactBoundaryNoise(message: string): boolean {
   );
 }
 
+function getPresetDefaults(preset: GuardianPreset | undefined, isDev: boolean) {
+  if (!preset || preset === 'default') {
+    return {
+      captureNetwork: false,
+      layoutWatcherEnabled: false,
+      autoCorrectEnabled: false,
+      devOverlay: false,
+    };
+  }
+
+  if (preset === 'strict') {
+    return {
+      captureNetwork: true,
+      layoutWatcherEnabled: true,
+      autoCorrectEnabled: true,
+      devOverlay: isDev,
+    };
+  }
+
+  // 'dev' and 'nextjs' enable monitoring & overlay in non-production
+  return {
+    captureNetwork: isDev,
+    layoutWatcherEnabled: isDev,
+    autoCorrectEnabled: isDev,
+    devOverlay: isDev,
+  };
+}
+
+function shouldIgnoreNetworkUrl(
+  url: string,
+  reporterEndpoint?: string,
+  ignoreUrls?: Array<string | RegExp>
+): boolean {
+  if (!url) return false;
+  if (reporterEndpoint && url.includes(reporterEndpoint)) {
+    return true;
+  }
+  if (!ignoreUrls || ignoreUrls.length === 0) {
+    return false;
+  }
+  return ignoreUrls.some((pattern) =>
+    typeof pattern === 'string' ? url.includes(pattern) : pattern.test(url)
+  );
+}
+
+function resolveFetchUrl(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input;
+  if (typeof URL !== 'undefined' && input instanceof URL) return input.toString();
+  if (typeof Request !== 'undefined' && input instanceof Request) return input.url;
+  return String(input);
+}
+
 // Create context
 const GuardianContext = createContext<GuardianContextValue | null>(null);
 
 // Provider component
 export const GuardianProvider: React.FC<GuardianProviderProps> = ({
   children,
+  preset = 'default',
   reporter,
   captureConsole = true,
+  captureNetwork,
+  devOverlay,
   debug = process.env.NODE_ENV === 'development',
   recovery,
   layoutWatcher,
@@ -143,6 +202,12 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
   onRecovery,
   onAutoCorrect
 }) => {
+  const isDev = process.env.NODE_ENV !== 'production';
+  const presetDefaults = getPresetDefaults(preset, isDev);
+  const resolvedLayoutWatcherEnabled = layoutWatcher?.enabled ?? presetDefaults.layoutWatcherEnabled;
+  const resolvedAutoCorrectEnabled = autoCorrect?.enabled ?? presetDefaults.autoCorrectEnabled;
+  const resolvedCaptureNetwork = captureNetwork ?? presetDefaults.captureNetwork;
+  const resolvedDevOverlay = devOverlay ?? presetDefaults.devOverlay;
   const [state, dispatch] = useReducer(guardianReducer, initialState);
 
   // Keep latest callbacks in refs so long-lived service instances never hold stale closures
@@ -158,7 +223,7 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
   const layoutWatcherRef = useRef<LayoutWatcher | null>(null);
   if (!layoutWatcherRef.current) {
     layoutWatcherRef.current = new LayoutWatcher({
-      enabled: layoutWatcher?.enabled ?? false,
+      enabled: resolvedLayoutWatcherEnabled,
       interval: layoutWatcher?.interval ?? 1000,
       selectors: layoutWatcher?.selectors ?? ['#root', '#app', 'main'],
       thresholds: {
@@ -190,7 +255,7 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
   const autoCorrectRef = useRef<AutoCorrect | null>(null);
   if (!autoCorrectRef.current) {
     autoCorrectRef.current = new AutoCorrect({
-      enabled: autoCorrect?.enabled ?? false,
+      enabled: resolvedAutoCorrectEnabled,
       whitePageDetection: {
         enabled: autoCorrect?.whitePageDetection?.enabled ?? true,
         threshold: autoCorrect?.whitePageDetection?.threshold ?? 0.3,
@@ -412,6 +477,187 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
     };
   }, [captureConsoleError, captureConsoleWarn, reportError, getSessionId]);
 
+  // Network failure capture (fetch & XHR)
+  const networkConfig: NetworkCaptureConfig =
+    typeof resolvedCaptureNetwork === 'object' && resolvedCaptureNetwork !== null
+      ? resolvedCaptureNetwork
+      : { enabled: Boolean(resolvedCaptureNetwork) };
+  const captureNetworkEnabled = networkConfig.enabled ?? Boolean(resolvedCaptureNetwork);
+  const captureFetchEnabled = captureNetworkEnabled && (networkConfig.fetch ?? true);
+  const captureXhrEnabled = captureNetworkEnabled && (networkConfig.xhr ?? true);
+  const networkMinStatus = networkConfig.minStatus ?? 400;
+  const isReportingNetworkRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !captureNetworkEnabled) {
+      return;
+    }
+
+    const reportNetworkIssue = (
+      message: string,
+      severity: 'error' | 'warning',
+      metadata: Record<string, unknown>,
+      stack?: string
+    ) => {
+      if (isReportingNetworkRef.current) {
+        return;
+      }
+      isReportingNetworkRef.current = true;
+      try {
+        reportError({
+          message,
+          stack,
+          category: 'network',
+          severity,
+          source: 'network',
+          timestamp: Date.now(),
+          userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+          url: window.location.href,
+          sessionId: getSessionId(),
+          metadata,
+        });
+      } finally {
+        isReportingNetworkRef.current = false;
+      }
+    };
+
+    const rawFetch = typeof window.fetch === 'function' ? window.fetch : null;
+    if (captureFetchEnabled && rawFetch) {
+      window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+        const requestUrl = resolveFetchUrl(input);
+        const method = (
+          init?.method ||
+          (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET')
+        ).toUpperCase();
+
+        if (shouldIgnoreNetworkUrl(requestUrl, reporter?.endpoint, networkConfig.ignoreUrls)) {
+          return rawFetch.call(window, input, init);
+        }
+
+        try {
+          const response = await rawFetch.call(window, input, init);
+          if (!response.ok && response.status >= networkMinStatus) {
+            reportNetworkIssue(
+              `HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''} (${method} ${requestUrl})`,
+              response.status >= 500 ? 'error' : 'warning',
+              {
+                type: 'fetch-http-error',
+                method,
+                requestUrl,
+                status: response.status,
+                statusText: response.statusText,
+              }
+            );
+          }
+          return response;
+        } catch (err) {
+          const errMessage = err instanceof Error ? err.message : String(err);
+          const errStack = err instanceof Error ? err.stack : undefined;
+          reportNetworkIssue(
+            `Network request failed (${method} ${requestUrl}): ${errMessage}`,
+            'error',
+            {
+              type: 'fetch-network-error',
+              method,
+              requestUrl,
+            },
+            errStack
+          );
+          throw err;
+        }
+      };
+    }
+
+    const XHR = typeof XMLHttpRequest !== 'undefined' ? XMLHttpRequest : null;
+    const originalXhrOpen = XHR ? XHR.prototype.open : null;
+    const originalXhrSend = XHR ? XHR.prototype.send : null;
+    const xhrMetaMap = new WeakMap<XMLHttpRequest, { method: string; url: string }>();
+
+    if (captureXhrEnabled && XHR && originalXhrOpen && originalXhrSend) {
+      XHR.prototype.open = function (
+        method: string,
+        url: string | URL,
+        async?: boolean,
+        username?: string | null,
+        password?: string | null
+      ) {
+        xhrMetaMap.set(this, {
+          method: (method || 'GET').toUpperCase(),
+          url: String(url),
+        });
+        return originalXhrOpen.call(
+          this,
+          method,
+          url as string,
+          async ?? true,
+          username ?? null,
+          password ?? null
+        );
+      };
+
+      XHR.prototype.send = function (body?: Document | XMLHttpRequestBodyInit | null) {
+        const meta = xhrMetaMap.get(this);
+        if (meta && !shouldIgnoreNetworkUrl(meta.url, reporter?.endpoint, networkConfig.ignoreUrls)) {
+          const onLoad = () => {
+            if (this.status >= networkMinStatus) {
+              reportNetworkIssue(
+                `HTTP ${this.status}${this.statusText ? ` ${this.statusText}` : ''} (${meta.method} ${meta.url})`,
+                this.status >= 500 ? 'error' : 'warning',
+                {
+                  type: 'xhr-http-error',
+                  method: meta.method,
+                  requestUrl: meta.url,
+                  status: this.status,
+                  statusText: this.statusText,
+                }
+              );
+            }
+            cleanup();
+          };
+          const onError = () => {
+            reportNetworkIssue(
+              `Network request failed (${meta.method} ${meta.url})`,
+              'error',
+              {
+                type: 'xhr-network-error',
+                method: meta.method,
+                requestUrl: meta.url,
+                status: this.status || 0,
+              }
+            );
+            cleanup();
+          };
+          const cleanup = () => {
+            this.removeEventListener('load', onLoad);
+            this.removeEventListener('error', onError);
+          };
+          this.addEventListener('load', onLoad);
+          this.addEventListener('error', onError);
+        }
+        return originalXhrSend.call(this, body);
+      };
+    }
+
+    return () => {
+      if (captureFetchEnabled && rawFetch) {
+        window.fetch = rawFetch;
+      }
+      if (captureXhrEnabled && XHR && originalXhrOpen && originalXhrSend) {
+        XHR.prototype.open = originalXhrOpen;
+        XHR.prototype.send = originalXhrSend;
+      }
+    };
+  }, [
+    captureNetworkEnabled,
+    captureFetchEnabled,
+    captureXhrEnabled,
+    networkMinStatus,
+    networkConfig.ignoreUrls,
+    reporter?.endpoint,
+    reportError,
+    getSessionId,
+  ]);
+
   // One-time dev startup confirmation in browser console
   useEffect(() => {
     if (!debug || typeof window === 'undefined' || typeof console === 'undefined') {
@@ -420,19 +666,20 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
     const consoleTargets = [
       captureConsoleError ? 'console.error' : null,
       captureConsoleWarn ? 'console.warn' : null,
+      captureNetworkEnabled ? 'network' : null,
     ].filter(Boolean);
     const consoleSummary = consoleTargets.length > 0 ? `, and ${consoleTargets.join(' / ')}` : '';
     console.info(
       `[react-safeguard] Active — watching render errors, unhandled rejections${consoleSummary}.`
     );
-  }, [debug, captureConsoleError, captureConsoleWarn]);
+  }, [debug, captureConsoleError, captureConsoleWarn, captureNetworkEnabled]);
 
   // Start/stop layout watcher (opt-in: enabled === true)
   useEffect(() => {
     const instance = layoutWatcherRef.current;
     if (!instance) return;
 
-    if (layoutWatcher?.enabled === true) {
+    if (resolvedLayoutWatcherEnabled) {
       instance.start();
     } else {
       instance.stop();
@@ -441,14 +688,14 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
     return () => {
       instance.stop();
     };
-  }, [layoutWatcher?.enabled]);
+  }, [resolvedLayoutWatcherEnabled]);
 
   // Start/stop auto-correct (opt-in: enabled === true)
   useEffect(() => {
     const instance = autoCorrectRef.current;
     if (!instance) return;
 
-    if (autoCorrect?.enabled === true) {
+    if (resolvedAutoCorrectEnabled) {
       instance.start();
     } else {
       instance.stop();
@@ -457,7 +704,7 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
     return () => {
       instance.stop();
     };
-  }, [autoCorrect?.enabled]);
+  }, [resolvedAutoCorrectEnabled]);
 
   const clearIssues = useCallback(() => {
     dispatch({ type: 'RESET_STATE' });
@@ -495,9 +742,17 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
     triggerPageBreakFix,
   };
 
+  const devOverlayProps: GuardianDevOverlayProps | null =
+    typeof resolvedDevOverlay === 'object' && resolvedDevOverlay !== null
+      ? resolvedDevOverlay
+      : resolvedDevOverlay
+        ? {}
+        : null;
+
   return (
     <GuardianContext.Provider value={contextValue}>
       {children}
+      {devOverlayProps && <GuardianDevOverlay {...devOverlayProps} />}
     </GuardianContext.Provider>
   );
 };

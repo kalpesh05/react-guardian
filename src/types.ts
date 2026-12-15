@@ -9,6 +9,7 @@ export type GuardianErrorSource =
   | 'unhandled-rejection'
   | 'console-error'
   | 'console-warn'
+  | 'network'
   | 'manual';
 
 export interface GuardianError {
@@ -60,8 +61,13 @@ export interface RecoveryAction {
 export interface ReporterConfig {
   endpoint?: string;
   apiKey?: string;
+  headers?: Record<string, string>;
+  categories?: GuardianErrorCategory[];
   batchSize?: number;
   flushInterval?: number;
+  dedupeWindowMs?: number;
+  scrubMetadata?: boolean | ((metadata: Record<string, any>) => Record<string, any>);
+  onResponse?: (response: any, errors: GuardianError[]) => void;
   customReporter?: (error: GuardianError) => void | Promise<void>;
   enabled?: boolean;
 }
@@ -97,11 +103,25 @@ export interface ConsoleCaptureConfig {
   warn?: boolean;
 }
 
+// Network capture configuration
+export interface NetworkCaptureConfig {
+  enabled?: boolean;
+  fetch?: boolean;
+  xhr?: boolean;
+  minStatus?: number;
+  ignoreUrls?: Array<string | RegExp>;
+}
+
+export type GuardianPreset = 'default' | 'dev' | 'nextjs' | 'strict';
+
 // Guardian provider props
 export interface GuardianProviderProps {
   children: ReactNode;
+  preset?: GuardianPreset;
   reporter?: ReporterConfig;
   captureConsole?: boolean | ConsoleCaptureConfig;
+  captureNetwork?: boolean | NetworkCaptureConfig;
+  devOverlay?: boolean | GuardianDevOverlayProps;
   /** Logs a one-time startup confirmation to console.info (defaults to true in development). */
   debug?: boolean;
   recovery?: {

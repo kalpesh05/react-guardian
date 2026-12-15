@@ -170,4 +170,101 @@ describe('GuardianProvider', () => {
       }
     });
   });
+
+  describe('network capture, presets, and devOverlay', () => {
+    const originalFetch = window.fetch;
+
+    afterEach(() => {
+      window.fetch = originalFetch;
+    });
+
+    it('captures 5xx fetch responses and rejected fetch calls when captureNetwork is enabled', async () => {
+      const mockFetch = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          statusText: 'Service Unavailable',
+        } as Response)
+        .mockRejectedValueOnce(new Error('Failed to fetch'));
+      window.fetch = mockFetch as unknown as typeof fetch;
+
+      const onError = jest.fn();
+      const { unmount } = render(
+        <GuardianProvider captureNetwork={true} captureConsole={false} debug={false} onError={onError}>
+          <TestComponent />
+        </GuardianProvider>
+      );
+
+      await act(async () => {
+        await window.fetch('http://localhost:3000/api/v1/login', { method: 'POST' });
+      });
+
+      await act(async () => {
+        await expect(window.fetch('https://api.mixpanel.com/decide')).rejects.toThrow('Failed to fetch');
+      });
+
+      expect(onError).toHaveBeenCalledTimes(2);
+      expect(onError).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          category: 'network',
+          source: 'network',
+          severity: 'error',
+          message: expect.stringContaining('HTTP 503 Service Unavailable (POST http://localhost:3000/api/v1/login)'),
+        })
+      );
+      expect(onError).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          category: 'network',
+          source: 'network',
+          severity: 'error',
+          message: expect.stringContaining('Network request failed (GET https://api.mixpanel.com/decide): Failed to fetch'),
+        })
+      );
+
+      unmount();
+      expect(window.fetch).toBe(mockFetch);
+    });
+
+    it('ignores reporter.endpoint and ignoreUrls when captureNetwork is enabled', async () => {
+      const mockFetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 500,
+        statusText: 'Internal Server Error',
+      } as Response);
+      window.fetch = mockFetch as unknown as typeof fetch;
+
+      const onError = jest.fn();
+      render(
+        <GuardianProvider
+          captureNetwork={{ enabled: true, ignoreUrls: ['/ignored-health'] }}
+          reporter={{ endpoint: 'https://telemetry.example.com/ingest', enabled: false }}
+          captureConsole={false}
+          debug={false}
+          onError={onError}
+        >
+          <TestComponent />
+        </GuardianProvider>
+      );
+
+      await act(async () => {
+        await window.fetch('https://telemetry.example.com/ingest', { method: 'POST' });
+        await window.fetch('/ignored-health');
+      });
+
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('renders GuardianDevOverlay when devOverlay or preset="nextjs" is used', () => {
+      render(
+        <GuardianProvider preset="nextjs" debug={false}>
+          <TestComponent />
+        </GuardianProvider>
+      );
+
+      expect(screen.getByRole('button', { name: /Guardian: 0 issues/i })).toBeInTheDocument();
+    });
+  });
 });

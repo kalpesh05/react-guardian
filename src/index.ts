@@ -29,14 +29,26 @@ export { LayoutWatcher } from './LayoutWatcher';
 export { RecoveryEngine } from './RecoveryEngine';
 export { AutoCorrect } from './AutoCorrect';
 export { formatAIPrompt, classifyError, extractErrorInsight } from './utils/aiPrompt';
+export {
+  createFormaReporter,
+  mapGuardianErrorToFormaPayload,
+  mapFormaResultToAutofixSuggestion
+} from './adapters/forma';
 
 // Types
+export type {
+  FormaErrorPayload,
+  FormaFixResult,
+  FormaReporterOptions
+} from './adapters/forma';
 export type { ErrorInsight, FormatAIPromptOptions } from './utils/aiPrompt';
 export type {
   GuardianError,
   GuardianErrorCategory,
   GuardianErrorSource,
   ConsoleCaptureConfig,
+  NetworkCaptureConfig,
+  GuardianPreset,
   LayoutAnomaly,
   RecoveryAction,
   RecoveryStrategy,
@@ -57,7 +69,7 @@ export type {
 } from './types';
 
 // Version
-export const VERSION = '1.3.0';
+export const VERSION = '1.4.0';
 
 // Default export for convenience
 // export default {

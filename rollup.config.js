@@ -78,4 +78,21 @@ module.exports = [
     plugins: sharedPlugins,
     external: ['react', 'react-dom'],
   },
+  {
+    input: 'src/next.tsx',
+    output: [
+      {
+        file: 'dist/next.js',
+        format: 'cjs',
+        sourcemap: true,
+      },
+      {
+        file: 'dist/next.esm.js',
+        format: 'esm',
+        sourcemap: true,
+      },
+    ],
+    plugins: sharedPlugins,
+    external: ['react', 'react-dom'],
+  },
 ];
