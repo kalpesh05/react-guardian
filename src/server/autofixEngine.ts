@@ -181,6 +181,12 @@ function buildAutofixPrompt(error: GuardianError, source: SourceContext | null):
 
   if (error.url) sections.push(`URL: ${error.url}`);
   if (error.componentStack) sections.push(`Component Stack:\n${error.componentStack}`);
+  if (error.metadata?.selector) {
+    sections.push(`DOM Selector: ${String(error.metadata.selector)}`);
+  }
+  if (error.metadata?.computedStyles) {
+    sections.push(`Computed Styles: ${JSON.stringify(error.metadata.computedStyles)}`);
+  }
 
   if (source) {
     sections.push(

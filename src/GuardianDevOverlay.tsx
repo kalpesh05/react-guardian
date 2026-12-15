@@ -17,6 +17,23 @@ function formatAnomalyPrompt(anomaly: LayoutAnomaly): string {
     .join('\n');
 }
 
+function anomalyToGuardianError(anomaly: LayoutAnomaly): GuardianError {
+  return {
+    message: `[${anomaly.type}] ${anomaly.description}`,
+    severity: anomaly.severity === 'critical' || anomaly.severity === 'high' ? 'error' : 'warning',
+    source: 'manual',
+    timestamp: anomaly.timestamp,
+    url: typeof window !== 'undefined' ? window.location.href : undefined,
+    metadata: {
+      layoutAnomaly: true,
+      type: anomaly.type,
+      severity: anomaly.severity,
+      selector: anomaly.selector,
+      computedStyles: anomaly.computedStyles,
+    },
+  };
+}
+
 export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
   enabled = process.env.NODE_ENV !== 'production',
   position = 'bottom-right',
@@ -36,7 +53,112 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
   };
 
   useEffect(() => {
-    return () => {
+    const renderAIDiagnosis = (id: string) => (
+    <>
+      {aiErrors[id] && (
+        <div
+          style={{
+            fontSize: '11px',
+            color: '#fca5a5',
+            marginBottom: '6px',
+          }}
+        >
+          {aiErrors[id]}
+        </div>
+      )}
+
+      {aiResults[id] && (
+        <div
+          style={{
+            fontSize: '11px',
+            backgroundColor: '#0f172a',
+            border: '1px solid #334155',
+            borderRadius: '6px',
+            padding: '8px',
+            marginBottom: '8px',
+            lineHeight: 1.45,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+            <strong style={{ color: '#a7f3d0' }}>AI Diagnosis</strong>
+            <span style={{ color: '#9ca3af', fontSize: '10px' }}>
+              Confidence: {aiResults[id].confidenceLevel || 'medium'}
+            </span>
+          </div>
+          {aiResults[id].filePath && (
+            <div style={{ color: '#cbd5e1', fontSize: '10px', marginBottom: '4px' }}>
+              {aiResults[id].filePath}
+              {aiResults[id].line ? `:${aiResults[id].line}` : ''}
+            </div>
+          )}
+          <div style={{ color: '#e2e8f0', marginBottom: '6px' }}>
+            <strong>Root Cause:</strong> {aiResults[id].rootCause || aiResults[id].description}
+          </div>
+          {aiResults[id].diff && (
+            <pre
+              style={{
+                margin: '0 0 6px 0',
+                padding: '6px',
+                backgroundColor: '#020617',
+                color: '#86efac',
+                borderRadius: '4px',
+                fontSize: '10px',
+                overflowX: 'auto',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+              }}
+            >
+              {aiResults[id].diff}
+            </pre>
+          )}
+          {aiResults[id].lesson && (
+            <div style={{ color: '#93c5fd', marginBottom: '6px' }}>
+              <strong>What You Learn:</strong> {aiResults[id].lesson}
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {aiResults[id].diff && (
+              <button
+                type="button"
+                onClick={() => handleCopy(`${id}-patch`, aiResults[id].diff || '')}
+                style={{
+                  background: '#334155',
+                  color: '#f8fafc',
+                  border: 'none',
+                  borderRadius: '4px',
+                  padding: '3px 7px',
+                  cursor: 'pointer',
+                  fontSize: '10px',
+                }}
+              >
+                {copiedId === `${id}-patch` ? 'Patch Copied!' : 'Copy Patch'}
+              </button>
+            )}
+            {aiResults[id].replacement && aiResults[id].filePath && (
+              <button
+                type="button"
+                disabled={Boolean(appliedIds[id])}
+                onClick={() => handleApplyFix(id, aiResults[id])}
+                style={{
+                  background: appliedIds[id] ? '#065f46' : '#059669',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '4px',
+                  padding: '3px 7px',
+                  cursor: appliedIds[id] ? 'default' : 'pointer',
+                  fontSize: '10px',
+                }}
+              >
+                {appliedIds[id] ? 'Applied!' : 'Apply Fix'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  return () => {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
@@ -121,6 +243,111 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
       }));
     }
   };
+
+  const renderAIDiagnosis = (id: string) => (
+    <>
+      {aiErrors[id] && (
+        <div
+          style={{
+            fontSize: '11px',
+            color: '#fca5a5',
+            marginBottom: '6px',
+          }}
+        >
+          {aiErrors[id]}
+        </div>
+      )}
+
+      {aiResults[id] && (
+        <div
+          style={{
+            fontSize: '11px',
+            backgroundColor: '#0f172a',
+            border: '1px solid #334155',
+            borderRadius: '6px',
+            padding: '8px',
+            marginBottom: '8px',
+            lineHeight: 1.45,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+            <strong style={{ color: '#a7f3d0' }}>AI Diagnosis</strong>
+            <span style={{ color: '#9ca3af', fontSize: '10px' }}>
+              Confidence: {aiResults[id].confidenceLevel || 'medium'}
+            </span>
+          </div>
+          {aiResults[id].filePath && (
+            <div style={{ color: '#cbd5e1', fontSize: '10px', marginBottom: '4px' }}>
+              {aiResults[id].filePath}
+              {aiResults[id].line ? `:${aiResults[id].line}` : ''}
+            </div>
+          )}
+          <div style={{ color: '#e2e8f0', marginBottom: '6px' }}>
+            <strong>Root Cause:</strong> {aiResults[id].rootCause || aiResults[id].description}
+          </div>
+          {aiResults[id].diff && (
+            <pre
+              style={{
+                margin: '0 0 6px 0',
+                padding: '6px',
+                backgroundColor: '#020617',
+                color: '#86efac',
+                borderRadius: '4px',
+                fontSize: '10px',
+                overflowX: 'auto',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+              }}
+            >
+              {aiResults[id].diff}
+            </pre>
+          )}
+          {aiResults[id].lesson && (
+            <div style={{ color: '#93c5fd', marginBottom: '6px' }}>
+              <strong>What You Learn:</strong> {aiResults[id].lesson}
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {aiResults[id].diff && (
+              <button
+                type="button"
+                onClick={() => handleCopy(`${id}-patch`, aiResults[id].diff || '')}
+                style={{
+                  background: '#334155',
+                  color: '#f8fafc',
+                  border: 'none',
+                  borderRadius: '4px',
+                  padding: '3px 7px',
+                  cursor: 'pointer',
+                  fontSize: '10px',
+                }}
+              >
+                {copiedId === `${id}-patch` ? 'Patch Copied!' : 'Copy Patch'}
+              </button>
+            )}
+            {aiResults[id].replacement && aiResults[id].filePath && (
+              <button
+                type="button"
+                disabled={Boolean(appliedIds[id])}
+                onClick={() => handleApplyFix(id, aiResults[id])}
+                style={{
+                  background: appliedIds[id] ? '#065f46' : '#059669',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '4px',
+                  padding: '3px 7px',
+                  cursor: appliedIds[id] ? 'default' : 'pointer',
+                  fontSize: '10px',
+                }}
+              >
+                {appliedIds[id] ? 'Applied!' : 'Apply Fix'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <div
@@ -248,7 +475,112 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
                 const isExpanded = Boolean(expandedIds[id]);
                 const hasStack = Boolean(err.componentStack || err.stack);
 
-                return (
+                const renderAIDiagnosis = (id: string) => (
+    <>
+      {aiErrors[id] && (
+        <div
+          style={{
+            fontSize: '11px',
+            color: '#fca5a5',
+            marginBottom: '6px',
+          }}
+        >
+          {aiErrors[id]}
+        </div>
+      )}
+
+      {aiResults[id] && (
+        <div
+          style={{
+            fontSize: '11px',
+            backgroundColor: '#0f172a',
+            border: '1px solid #334155',
+            borderRadius: '6px',
+            padding: '8px',
+            marginBottom: '8px',
+            lineHeight: 1.45,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+            <strong style={{ color: '#a7f3d0' }}>AI Diagnosis</strong>
+            <span style={{ color: '#9ca3af', fontSize: '10px' }}>
+              Confidence: {aiResults[id].confidenceLevel || 'medium'}
+            </span>
+          </div>
+          {aiResults[id].filePath && (
+            <div style={{ color: '#cbd5e1', fontSize: '10px', marginBottom: '4px' }}>
+              {aiResults[id].filePath}
+              {aiResults[id].line ? `:${aiResults[id].line}` : ''}
+            </div>
+          )}
+          <div style={{ color: '#e2e8f0', marginBottom: '6px' }}>
+            <strong>Root Cause:</strong> {aiResults[id].rootCause || aiResults[id].description}
+          </div>
+          {aiResults[id].diff && (
+            <pre
+              style={{
+                margin: '0 0 6px 0',
+                padding: '6px',
+                backgroundColor: '#020617',
+                color: '#86efac',
+                borderRadius: '4px',
+                fontSize: '10px',
+                overflowX: 'auto',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+              }}
+            >
+              {aiResults[id].diff}
+            </pre>
+          )}
+          {aiResults[id].lesson && (
+            <div style={{ color: '#93c5fd', marginBottom: '6px' }}>
+              <strong>What You Learn:</strong> {aiResults[id].lesson}
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {aiResults[id].diff && (
+              <button
+                type="button"
+                onClick={() => handleCopy(`${id}-patch`, aiResults[id].diff || '')}
+                style={{
+                  background: '#334155',
+                  color: '#f8fafc',
+                  border: 'none',
+                  borderRadius: '4px',
+                  padding: '3px 7px',
+                  cursor: 'pointer',
+                  fontSize: '10px',
+                }}
+              >
+                {copiedId === `${id}-patch` ? 'Patch Copied!' : 'Copy Patch'}
+              </button>
+            )}
+            {aiResults[id].replacement && aiResults[id].filePath && (
+              <button
+                type="button"
+                disabled={Boolean(appliedIds[id])}
+                onClick={() => handleApplyFix(id, aiResults[id])}
+                style={{
+                  background: appliedIds[id] ? '#065f46' : '#059669',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '4px',
+                  padding: '3px 7px',
+                  cursor: appliedIds[id] ? 'default' : 'pointer',
+                  fontSize: '10px',
+                }}
+              >
+                {appliedIds[id] ? 'Applied!' : 'Apply Fix'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  return (
                   <div
                     key={id}
                     style={{
@@ -335,106 +667,7 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
                       </pre>
                     )}
 
-                    {aiErrors[id] && (
-                      <div
-                        style={{
-                          fontSize: '11px',
-                          color: '#fca5a5',
-                          marginBottom: '6px',
-                        }}
-                      >
-                        {aiErrors[id]}
-                      </div>
-                    )}
-
-                    {aiResults[id] && (
-                      <div
-                        style={{
-                          fontSize: '11px',
-                          backgroundColor: '#0f172a',
-                          border: '1px solid #334155',
-                          borderRadius: '6px',
-                          padding: '8px',
-                          marginBottom: '8px',
-                          lineHeight: 1.45,
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                          <strong style={{ color: '#a7f3d0' }}>AI Diagnosis</strong>
-                          <span style={{ color: '#9ca3af', fontSize: '10px' }}>
-                            Confidence: {aiResults[id].confidenceLevel || 'medium'}
-                          </span>
-                        </div>
-                        {aiResults[id].filePath && (
-                          <div style={{ color: '#cbd5e1', fontSize: '10px', marginBottom: '4px' }}>
-                            {aiResults[id].filePath}
-                            {aiResults[id].line ? `:${aiResults[id].line}` : ''}
-                          </div>
-                        )}
-                        <div style={{ color: '#e2e8f0', marginBottom: '6px' }}>
-                          <strong>Root Cause:</strong> {aiResults[id].rootCause || aiResults[id].description}
-                        </div>
-                        {aiResults[id].diff && (
-                          <pre
-                            style={{
-                              margin: '0 0 6px 0',
-                              padding: '6px',
-                              backgroundColor: '#020617',
-                              color: '#86efac',
-                              borderRadius: '4px',
-                              fontSize: '10px',
-                              overflowX: 'auto',
-                              whiteSpace: 'pre-wrap',
-                              wordBreak: 'break-word',
-                            }}
-                          >
-                            {aiResults[id].diff}
-                          </pre>
-                        )}
-                        {aiResults[id].lesson && (
-                          <div style={{ color: '#93c5fd', marginBottom: '6px' }}>
-                            <strong>What You Learn:</strong> {aiResults[id].lesson}
-                          </div>
-                        )}
-                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                          {aiResults[id].diff && (
-                            <button
-                              type="button"
-                              onClick={() => handleCopy(`${id}-patch`, aiResults[id].diff || '')}
-                              style={{
-                                background: '#334155',
-                                color: '#f8fafc',
-                                border: 'none',
-                                borderRadius: '4px',
-                                padding: '3px 7px',
-                                cursor: 'pointer',
-                                fontSize: '10px',
-                              }}
-                            >
-                              {copiedId === `${id}-patch` ? 'Patch Copied!' : 'Copy Patch'}
-                            </button>
-                          )}
-                          {aiResults[id].replacement && aiResults[id].filePath && (
-                            <button
-                              type="button"
-                              disabled={Boolean(appliedIds[id])}
-                              onClick={() => handleApplyFix(id, aiResults[id])}
-                              style={{
-                                background: appliedIds[id] ? '#065f46' : '#059669',
-                                color: '#fff',
-                                border: 'none',
-                                borderRadius: '4px',
-                                padding: '3px 7px',
-                                cursor: appliedIds[id] ? 'default' : 'pointer',
-                                fontSize: '10px',
-                              }}
-                            >
-                              {appliedIds[id] ? 'Applied!' : 'Apply Fix'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
+                    {renderAIDiagnosis(id)}
 
                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                       {autofixEndpoint && (
@@ -494,7 +727,112 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
 
               {anomalies.map((anomaly, idx) => {
                 const id = `anom-${anomaly.timestamp}-${idx}`;
-                return (
+                const renderAIDiagnosis = (id: string) => (
+    <>
+      {aiErrors[id] && (
+        <div
+          style={{
+            fontSize: '11px',
+            color: '#fca5a5',
+            marginBottom: '6px',
+          }}
+        >
+          {aiErrors[id]}
+        </div>
+      )}
+
+      {aiResults[id] && (
+        <div
+          style={{
+            fontSize: '11px',
+            backgroundColor: '#0f172a',
+            border: '1px solid #334155',
+            borderRadius: '6px',
+            padding: '8px',
+            marginBottom: '8px',
+            lineHeight: 1.45,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+            <strong style={{ color: '#a7f3d0' }}>AI Diagnosis</strong>
+            <span style={{ color: '#9ca3af', fontSize: '10px' }}>
+              Confidence: {aiResults[id].confidenceLevel || 'medium'}
+            </span>
+          </div>
+          {aiResults[id].filePath && (
+            <div style={{ color: '#cbd5e1', fontSize: '10px', marginBottom: '4px' }}>
+              {aiResults[id].filePath}
+              {aiResults[id].line ? `:${aiResults[id].line}` : ''}
+            </div>
+          )}
+          <div style={{ color: '#e2e8f0', marginBottom: '6px' }}>
+            <strong>Root Cause:</strong> {aiResults[id].rootCause || aiResults[id].description}
+          </div>
+          {aiResults[id].diff && (
+            <pre
+              style={{
+                margin: '0 0 6px 0',
+                padding: '6px',
+                backgroundColor: '#020617',
+                color: '#86efac',
+                borderRadius: '4px',
+                fontSize: '10px',
+                overflowX: 'auto',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+              }}
+            >
+              {aiResults[id].diff}
+            </pre>
+          )}
+          {aiResults[id].lesson && (
+            <div style={{ color: '#93c5fd', marginBottom: '6px' }}>
+              <strong>What You Learn:</strong> {aiResults[id].lesson}
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {aiResults[id].diff && (
+              <button
+                type="button"
+                onClick={() => handleCopy(`${id}-patch`, aiResults[id].diff || '')}
+                style={{
+                  background: '#334155',
+                  color: '#f8fafc',
+                  border: 'none',
+                  borderRadius: '4px',
+                  padding: '3px 7px',
+                  cursor: 'pointer',
+                  fontSize: '10px',
+                }}
+              >
+                {copiedId === `${id}-patch` ? 'Patch Copied!' : 'Copy Patch'}
+              </button>
+            )}
+            {aiResults[id].replacement && aiResults[id].filePath && (
+              <button
+                type="button"
+                disabled={Boolean(appliedIds[id])}
+                onClick={() => handleApplyFix(id, aiResults[id])}
+                style={{
+                  background: appliedIds[id] ? '#065f46' : '#059669',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '4px',
+                  padding: '3px 7px',
+                  cursor: appliedIds[id] ? 'default' : 'pointer',
+                  fontSize: '10px',
+                }}
+              >
+                {appliedIds[id] ? 'Applied!' : 'Apply Fix'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  return (
                   <div
                     key={id}
                     style={{
@@ -507,21 +845,42 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
                     <div style={{ fontWeight: 600, marginBottom: '4px', wordBreak: 'break-word' }}>
                       [{anomaly.type}] {anomaly.description}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(id, formatAnomalyPrompt(anomaly))}
-                      style={{
-                        background: '#2563eb',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '4px',
-                        padding: '4px 8px',
-                        cursor: 'pointer',
-                        fontSize: '11px',
-                      }}
-                    >
-                      {copiedId === id ? 'Copied!' : 'Copy for AI'}
-                    </button>
+                    {renderAIDiagnosis(id)}
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      {autofixEndpoint && (
+                        <button
+                          type="button"
+                          disabled={aiLoadingId === id}
+                          onClick={() => handleExplainAndFix(id, anomalyToGuardianError(anomaly))}
+                          style={{
+                            background: '#7c3aed',
+                            color: 'white',
+                            border: 'none',
+                            borderRadius: '4px',
+                            padding: '4px 8px',
+                            cursor: aiLoadingId === id ? 'wait' : 'pointer',
+                            fontSize: '11px',
+                          }}
+                        >
+                          {aiLoadingId === id ? 'Analyzing...' : 'Explain & Fix'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(id, formatAnomalyPrompt(anomaly))}
+                        style={{
+                          background: '#2563eb',
+                          color: 'white',
+                          border: 'none',
+                          borderRadius: '4px',
+                          padding: '4px 8px',
+                          cursor: 'pointer',
+                          fontSize: '11px',
+                        }}
+                      >
+                        {copiedId === id ? 'Copied!' : 'Copy for AI'}
+                      </button>
+                    </div>
                   </div>
                 );
               })}

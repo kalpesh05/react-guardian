@@ -247,4 +247,80 @@ describe('GuardianDevOverlay', () => {
       window.fetch = originalFetch;
     }
   });
+
+  it('shows Explain & Fix on layout anomaly cards and sends selector/computedStyles', async () => {
+    const originalFetch = window.fetch;
+    const mockFetch = jest.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        suggestion: {
+          id: 'fix_anom_1',
+          type: 'css',
+          description: 'Child overflows container.',
+          rootCause: 'Parent has fixed height without overflow: auto.',
+          diff: '+ overflow-y: auto;',
+          lesson: 'Use overflow-y: auto or min-height instead of fixed height.',
+          confidence: 0.3,
+          confidenceLevel: 'low',
+        },
+      }),
+    } as Response);
+    window.fetch = mockFetch as unknown as typeof fetch;
+
+    try {
+      const Trigger: React.FC = () => {
+        const { reportAnomaly } = useGuardianContext();
+        return (
+          <button
+            type="button"
+            onClick={() =>
+              reportAnomaly({
+                type: 'overflow',
+                element: document.body,
+                severity: 'medium',
+                description: 'Element overflows parent container (X: false, Y: true)',
+                selector: '.forgot-card',
+                computedStyles: { overflowY: 'visible' },
+                timestamp: Date.now(),
+              })
+            }
+          >
+            Trigger Anomaly
+          </button>
+        );
+      };
+
+      render(
+        <GuardianProvider
+          captureConsole={false}
+          debug={false}
+          autofix={{ enabled: true, endpoint: '/api/guardian-fix' }}
+        >
+          <Trigger />
+          <GuardianDevOverlay />
+        </GuardianProvider>
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: 'Trigger Anomaly' }));
+      fireEvent.click(screen.getByRole('button', { name: /Guardian: 1 issue/i }));
+      const dialog = screen.getByRole('dialog', { name: 'Guardian Inspector' });
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Explain & Fix' }));
+
+      await waitFor(() => {
+        expect(within(dialog).getByText(/Parent has fixed height without overflow: auto/i)).toBeInTheDocument();
+      });
+
+      const bodySent = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+      expect(bodySent.error.metadata).toEqual(
+        expect.objectContaining({
+          layoutAnomaly: true,
+          selector: '.forgot-card',
+        })
+      );
+    } finally {
+      window.fetch = originalFetch;
+    }
+  });
 });
