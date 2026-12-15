@@ -165,11 +165,11 @@ function getPresetDefaults(preset: GuardianPreset | undefined, isDev: boolean) {
 
 function shouldIgnoreNetworkUrl(
   url: string,
-  reporterEndpoint?: string,
+  internalUrls: Array<string | undefined>,
   ignoreUrls?: Array<string | RegExp>
 ): boolean {
   if (!url) return false;
-  if (reporterEndpoint && url.includes(reporterEndpoint)) {
+  if (internalUrls.some((u) => Boolean(u) && url.includes(u as string))) {
     return true;
   }
   if (!ignoreUrls || ignoreUrls.length === 0) {
@@ -536,7 +536,13 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
           (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET')
         ).toUpperCase();
 
-        if (shouldIgnoreNetworkUrl(requestUrl, reporter?.endpoint, networkConfig.ignoreUrls)) {
+        if (
+          shouldIgnoreNetworkUrl(
+            requestUrl,
+            [reporter?.endpoint, autofix?.endpoint, autofix?.applyEndpoint],
+            networkConfig.ignoreUrls
+          )
+        ) {
           return rawFetch.call(window, input, init);
         }
 
@@ -603,7 +609,14 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
 
       XHR.prototype.send = function (body?: Document | XMLHttpRequestBodyInit | null) {
         const meta = xhrMetaMap.get(this);
-        if (meta && !shouldIgnoreNetworkUrl(meta.url, reporter?.endpoint, networkConfig.ignoreUrls)) {
+        if (
+          meta &&
+          !shouldIgnoreNetworkUrl(
+            meta.url,
+            [reporter?.endpoint, autofix?.endpoint, autofix?.applyEndpoint],
+            networkConfig.ignoreUrls
+          )
+        ) {
           const onLoad = () => {
             if (this.status >= networkMinStatus) {
               reportNetworkIssue(
@@ -660,6 +673,8 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
     networkMinStatus,
     networkConfig.ignoreUrls,
     reporter?.endpoint,
+    autofix?.endpoint,
+    autofix?.applyEndpoint,
     reportError,
     getSessionId,
   ]);

@@ -212,7 +212,7 @@ async function callConfiguredProvider(
   }
 
   if (provider === 'gemini') {
-    const model = options.model || 'gemini-2.5-flash';
+    const model = options.model || 'gemini-3.8-flash';
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const res = await fetch(url, {
       method: 'POST',
@@ -223,7 +223,8 @@ async function callConfiguredProvider(
       }),
     });
     if (!res.ok) {
-      throw new Error(`Gemini API error: ${res.status} ${res.statusText}`);
+      const errBody = await res.text().catch(() => '');
+      throw new Error(`Gemini API error: ${res.status} ${res.statusText}${errBody ? ` - ${errBody}` : ''}`);
     }
     const data = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;

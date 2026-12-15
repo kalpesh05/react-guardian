@@ -1,6 +1,6 @@
 {
   "name": "react-safeguard",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "A comprehensive React error boundary and monitoring package with automatic DOM/layout anomaly detection, smart recovery, and event reporting",
   "main": "dist/index.js",
   "module": "dist/index.esm.js",
