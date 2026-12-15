@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useOptionalGuardianContext } from './GuardianProvider';
 import { GuardianDevOverlayProps, LayoutAnomaly } from './types';
-import { copyTextToClipboard, extractErrorInsight, formatAIPrompt } from './utils/aiPrompt';
+import { copyTextToClipboard, extractErrorInsight, formatAIPrompt, getFixSuggestion } from './utils/aiPrompt';
 
 function formatAnomalyPrompt(anomaly: LayoutAnomaly): string {
   return [
@@ -98,7 +98,23 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
               paddingBottom: '8px',
             }}
           >
-            <strong>Guardian Inspector ({totalIssues})</strong>
+            <div>
+              <strong>Guardian Inspector ({totalIssues})</strong>
+              {ctx.autoCorrectCount > 0 && (
+                <span
+                  style={{
+                    marginLeft: '6px',
+                    fontSize: '10px',
+                    padding: '2px 6px',
+                    borderRadius: '999px',
+                    backgroundColor: '#065f46',
+                    color: '#a7f3d0',
+                  }}
+                >
+                  Healed: {ctx.autoCorrectCount}
+                </span>
+              )}
+            </div>
             <div style={{ display: 'flex', gap: '6px' }}>
               <button
                 type="button"
@@ -164,6 +180,7 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
               {errors.map((err, idx) => {
                 const id = `err-${err.timestamp}-${idx}`;
                 const insight = extractErrorInsight(err);
+                const fixSuggestion = getFixSuggestion(err);
                 const isWarning = insight.severity === 'warning';
                 const isExpanded = Boolean(expandedIds[id]);
                 const hasStack = Boolean(err.componentStack || err.stack);
@@ -218,6 +235,23 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
                         <div style={{ wordBreak: 'break-all' }}><strong style={{ color: '#d1d5db' }}>Where:</strong> {insight.location}</div>
                       )}
                     </div>
+
+                    {fixSuggestion && (
+                      <div
+                        style={{
+                          fontSize: '11px',
+                          backgroundColor: '#0f172a',
+                          border: '1px solid #334155',
+                          color: '#93c5fd',
+                          borderRadius: '4px',
+                          padding: '5px 7px',
+                          marginBottom: '6px',
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        <strong style={{ color: '#bfdbfe' }}>Suggested Fix:</strong> {fixSuggestion}
+                      </div>
+                    )}
 
                     {isExpanded && hasStack && (
                       <pre

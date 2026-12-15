@@ -1,8 +1,9 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { GuardianProvider } from '../GuardianProvider';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
+import { GuardianProvider, useGuardianContext } from '../GuardianProvider';
 import { SmartBoundary } from '../SmartBoundary';
 import { GuardianDevOverlay } from '../dev';
+import { getFixSuggestion } from '../utils/aiPrompt';
 
 const Thrower: React.FC = () => {
   throw new Error('Overlay test crash');
@@ -84,5 +85,82 @@ describe('GuardianDevOverlay', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Test Capture' }));
     expect(screen.getByRole('button', { name: 'Guardian: 1 issue' })).toBeInTheDocument();
     expect(within(dialog).getByText('Guardian test error — monitoring is active!')).toBeInTheDocument();
+  });
+
+  it('displays Suggested Fix and Healed badge when auto-heal runs', () => {
+    const Trigger: React.FC = () => {
+      const { reportError, triggerWhitePageFix } = useGuardianContext();
+      return (
+        <div>
+          <button
+            type="button"
+            onClick={() =>
+              reportError({
+                message: "TypeError: Cannot read properties of undefined (reading 'split')",
+                severity: 'error',
+                source: 'console-error',
+                timestamp: Date.now(),
+              })
+            }
+          >
+            Trigger Null Error
+          </button>
+          <button type="button" onClick={() => triggerWhitePageFix?.()}>
+            Trigger White Page Heal
+          </button>
+        </div>
+      );
+    };
+
+    render(
+      <GuardianProvider preset="dev" captureConsole={false} debug={false}>
+        <Trigger />
+      </GuardianProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trigger Null Error' }));
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Trigger White Page Heal' }));
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardian: 1 issue/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Guardian Inspector' });
+
+    expect(within(dialog).getByText(/Suggested Fix:/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/optional chaining \(\?\.\)/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Healed: 1/i)).toBeInTheDocument();
+  });
+
+  it('returns targeted fix suggestions across error categories', () => {
+    expect(
+      getFixSuggestion({
+        message: 'HTTP 503 Service Unavailable (POST /api/v1/login)',
+        category: 'network',
+        metadata: { status: 503 },
+        timestamp: Date.now(),
+      })
+    ).toMatch(/Server returned 503/i);
+
+    expect(
+      getFixSuggestion({
+        message: 'Hydration failed because the initial UI does not match',
+        timestamp: Date.now(),
+      })
+    ).toMatch(/SSR\/client mismatch/i);
+
+    expect(
+      getFixSuggestion({
+        message: 'Server error',
+        metadata: { digest: 'DIGEST_99' },
+        timestamp: Date.now(),
+      })
+    ).toMatch(/DIGEST_99/);
+
+    expect(
+      getFixSuggestion({
+        message: 'Some completely custom domain error',
+        timestamp: Date.now(),
+      })
+    ).toBeNull();
   });
 });

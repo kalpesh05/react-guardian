@@ -106,6 +106,57 @@ export function classifyError(
   return 'render';
 }
 
+/**
+ * Returns a concise, actionable fix suggestion for common React / Next.js / network errors.
+ */
+export function getFixSuggestion(error: GuardianError): string | null {
+  const msg = (error.message || '').toLowerCase();
+  const category = error.category || classifyError(error);
+
+  if (category === 'chunk-load') {
+    return 'Stale JS chunk after deploy. Reload the page or ensure build assets are served with immutable cache headers.';
+  }
+
+  if (category === 'hydration') {
+    return 'SSR/client mismatch: move window, localStorage, Date.now(), or Math.random() into useEffect, or fix invalid HTML nesting.';
+  }
+
+  if (category === 'network') {
+    const status = error.metadata?.status;
+    if (status === 401 || status === 403) {
+      return `Auth/permission failure (${status}). Verify session cookies/tokens or refresh auth before retrying.`;
+    }
+    if (status === 404) {
+      return 'Endpoint returned 404. Verify the API route path and backend proxy rewrite.';
+    }
+    if (typeof status === 'number' && status >= 500) {
+      return `Server returned ${status}. Check backend service health, logs, and upstream dependencies.`;
+    }
+    if (msg.includes('cors') || msg.includes('failed to fetch') || msg.includes('network request failed')) {
+      return 'Request blocked or unreachable (CORS / offline / DNS). Check Access-Control-Allow-Origin headers or server availability.';
+    }
+    return 'Network request failed. Check API URL, CORS headers, and backend availability.';
+  }
+
+  if (error.metadata?.digest) {
+    return `Next.js Server Error (digest ${error.metadata.digest}). Check server logs or instrumentation.ts onRequestError.`;
+  }
+
+  if (msg.includes('cannot read properties of undefined') || msg.includes('cannot read property')) {
+    return 'Null/undefined access: add optional chaining (?.) or guard the value before accessing properties.';
+  }
+
+  if (msg.includes('is not a function')) {
+    return 'Unexpected non-function value: verify the import (named vs default) or check the variable type before calling it.';
+  }
+
+  if (msg.includes('componentwillmount') || msg.includes('componentwillreceiveprops')) {
+    return 'Deprecated React lifecycle: migrate to componentDidMount / getDerivedStateFromProps or function component hooks.';
+  }
+
+  return null;
+}
+
 function trimLines(text: string, maxLines: number): string {
   const lines = text
     .split('\n')

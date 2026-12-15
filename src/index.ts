@@ -28,7 +28,7 @@ export { Reporter } from './Reporter';
 export { LayoutWatcher } from './LayoutWatcher';
 export { RecoveryEngine } from './RecoveryEngine';
 export { AutoCorrect } from './AutoCorrect';
-export { formatAIPrompt, classifyError, extractErrorInsight } from './utils/aiPrompt';
+export { formatAIPrompt, classifyError, extractErrorInsight, getFixSuggestion } from './utils/aiPrompt';
 export {
   createFormaReporter,
   mapGuardianErrorToFormaPayload,
@@ -69,7 +69,7 @@ export type {
 } from './types';
 
 // Version
-export const VERSION = '1.4.0';
+export const VERSION = '1.5.0';
 
 // Default export for convenience
 // export default {

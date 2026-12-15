@@ -8,6 +8,7 @@ import {
   copyTextToClipboard,
   extractErrorInsight,
   formatAIPrompt,
+  getFixSuggestion,
 } from './utils/aiPrompt';
 
 const CIRCUIT_BREAKER_WINDOW_MS = 5000;
@@ -62,6 +63,7 @@ export const NextErrorFallback: React.FC<NextErrorFallbackProps> = ({
   const category = guardianError.category || 'render';
   const categoryLabel = CATEGORY_LABELS[category] || 'Render Error';
   const insight = extractErrorInsight(guardianError);
+  const fixSuggestion = getFixSuggestion(guardianError);
 
   useEffect(() => {
     if (reportedErrorRef.current === error) {
@@ -176,6 +178,23 @@ export const NextErrorFallback: React.FC<NextErrorFallbackProps> = ({
               <strong>Where:</strong> {insight.location}
             </div>
           )}
+        </div>
+      )}
+
+      {fixSuggestion && (
+        <div
+          style={{
+            fontSize: '12px',
+            backgroundColor: '#fff',
+            border: '1px solid #fecaca',
+            color: '#7f1d1d',
+            borderRadius: '4px',
+            padding: '8px 10px',
+            marginBottom: '12px',
+            lineHeight: 1.45,
+          }}
+        >
+          <strong>Suggested Fix:</strong> {fixSuggestion}
         </div>
       )}
 

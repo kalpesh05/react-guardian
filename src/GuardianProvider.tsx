@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useReducer, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useReducer, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { 
   GuardianContextValue, 
   GuardianProviderProps, 
@@ -130,12 +130,15 @@ function isReactBoundaryNoise(message: string): boolean {
   );
 }
 
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
 function getPresetDefaults(preset: GuardianPreset | undefined, isDev: boolean) {
   if (!preset || preset === 'default') {
     return {
       captureNetwork: false,
       layoutWatcherEnabled: false,
       autoCorrectEnabled: false,
+      visualHealingEnabled: false,
       devOverlay: false,
     };
   }
@@ -145,15 +148,17 @@ function getPresetDefaults(preset: GuardianPreset | undefined, isDev: boolean) {
       captureNetwork: true,
       layoutWatcherEnabled: true,
       autoCorrectEnabled: true,
+      visualHealingEnabled: true,
       devOverlay: isDev,
     };
   }
 
-  // 'dev' and 'nextjs' enable monitoring & overlay in non-production
+  // 'dev' and 'nextjs' enable monitoring & auto-heal in non-production
   return {
     captureNetwork: isDev,
     layoutWatcherEnabled: isDev,
     autoCorrectEnabled: isDev,
+    visualHealingEnabled: isDev,
     devOverlay: isDev,
   };
 }
@@ -267,8 +272,8 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
         minHeight: autoCorrect?.pageBreakDetection?.minHeight ?? 100
       },
       visualHealing: {
-        enabled: autoCorrect?.visualHealing?.enabled ?? false,
-        strategies: autoCorrect?.visualHealing?.strategies ?? ['inject-fallback']
+        enabled: autoCorrect?.visualHealing?.enabled ?? presetDefaults.visualHealingEnabled,
+        strategies: autoCorrect?.visualHealing?.strategies ?? ['fix-layout', 'inject-fallback']
       },
       onAutoCorrect: (action) => {
         dispatch({ type: 'AUTO_CORRECT', payload: action });
@@ -488,7 +493,7 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
   const networkMinStatus = networkConfig.minStatus ?? 400;
   const isReportingNetworkRef = useRef(false);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (typeof window === 'undefined' || !captureNetworkEnabled) {
       return;
     }

@@ -55,6 +55,8 @@ describe('Next.js App Router adapter (react-safeguard/next)', () => {
 
     expect(screen.getByText('Route Crashed')).toBeInTheDocument();
     expect(screen.getByText('Chunk Load Error')).toBeInTheDocument();
+    expect(screen.getByText(/Suggested Fix:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Stale JS chunk after deploy/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Reload Page/i })).toBeInTheDocument();
   });
 });

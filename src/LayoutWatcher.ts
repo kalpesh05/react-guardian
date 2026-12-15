@@ -184,8 +184,12 @@ export class LayoutWatcher {
       const parent = element.parentElement;
       if (parent) {
         const parentRect = parent.getBoundingClientRect();
-        const overflowX = rect.right > parentRect.right || rect.left < parentRect.left;
-        const overflowY = rect.bottom > parentRect.bottom || rect.top < parentRect.top;
+        if (parentRect.width === 0 || parentRect.height === 0) {
+          return;
+        }
+        const tolerance = 2;
+        const overflowX = rect.right > parentRect.right + tolerance || rect.left < parentRect.left - tolerance;
+        const overflowY = rect.bottom > parentRect.bottom + tolerance || rect.top < parentRect.top - tolerance;
         
         if (overflowX || overflowY) {
           this.reportAnomaly({
@@ -266,7 +270,7 @@ export class LayoutWatcher {
    * Check for sizing anomalies
    */
   private checkSizingAnomaly(element: Element, rect: DOMRect, baseline?: DOMRect): void {
-    if (!baseline) return;
+    if (!baseline || baseline.width <= 0 || baseline.height <= 0) return;
 
     const threshold = this.config.thresholds.overflow;
     const widthChange = Math.abs(rect.width - baseline.width) / baseline.width;
@@ -289,12 +293,20 @@ export class LayoutWatcher {
    * Check for visibility anomalies
    */
   private checkVisibilityAnomaly(element: Element, computedStyle: CSSStyleDeclaration): void {
+    const tag = element.tagName;
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEMPLATE') {
+      return;
+    }
+    if (element.getAttribute('aria-hidden') === 'true') {
+      return;
+    }
+
     const visibility = computedStyle.visibility;
     const display = computedStyle.display;
     const opacity = parseFloat(computedStyle.opacity);
 
-    if (visibility === 'hidden' || display === 'none' || opacity === 0) {
-      // Check if this might be unintentional
+    // display: none is normally intentional (closed modals, menus, responsive wrappers)
+    if (visibility === 'hidden' || opacity === 0) {
       const hasContent = element.textContent?.trim() || element.children.length > 0;
       
       if (hasContent) {
