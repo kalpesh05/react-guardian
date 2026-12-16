@@ -66,9 +66,12 @@ import { SafeSection } from 'react-safeguard';
 ```
 
 ## Subpath Exports
-- `react-safeguard` — `GuardianProvider`, `SmartBoundary`, `SafeSection`, `withGuardian`, `withSmartBoundary`, `useGuardian`, `formatAIPrompt`, `classifyError`, `extractErrorInsight`
+- `react-safeguard` — `GuardianProvider`, `SmartBoundary`, `SafeSection`, `withGuardian`, `withSmartBoundary`, `useGuardian`, `RenderGuardian`, `LazyGuardian`, `useRenderTrace`, `useContextTrace`, `formatAIPrompt`, `formatPerformanceAIPrompt`, `classifyError`, `extractErrorInsight`
 - `react-safeguard/dev` — `GuardianDevOverlay`
-- `react-safeguard/monitoring` — `LayoutWatcher`, `AutoCorrect`, `useLayoutMonitoring`, `useAutoCorrect`, `usePerformanceMonitoring` (opt-in; `autoReload` defaults to `false`)
+- `react-safeguard/monitoring` — `LayoutWatcher`, `AutoCorrect`, `RenderGuardian`, `LazyGuardian`, `PerformanceMonitor`, `getPerformanceFixSuggestion`, `useLayoutMonitoring`, `useAutoCorrect`, `usePerformanceMonitoring`, `useRenderTrace`, `useContextTrace` (opt-in; `autoReload` defaults to `false`)
+
+### 4. Opt-In Performance & Render-Trace Monitoring
+Enable `performance={{ enabled: true }}` on `GuardianProvider` to detect Long Tasks, slow INP interactions, large JS chunks, and unbounded DOM lists, or use `<RenderGuardian>`, `useRenderTrace(name, props)`, and `<LazyGuardian>` to trace slow renders, unstable prop references, and lazy-chunk latency with concrete fix suggestions in `GuardianDevOverlay`.
 
 ## Verification After Setup
 1. In development (`NODE_ENV === 'development'`), `GuardianProvider` logs `[react-safeguard] Active — watching render errors, unhandled rejections, and console.error / console.warn.` via `console.info`.

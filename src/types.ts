@@ -40,6 +40,52 @@ export interface LayoutAnomaly {
   boundingRect?: DOMRect;
 }
 
+// Performance anomaly types
+export type PerformanceAnomalyCategory =
+  | 'slow-render'
+  | 'render-storm'
+  | 'context-churn'
+  | 'long-task'
+  | 'loaf'
+  | 'inp'
+  | 'layout-shift'
+  | 'large-chunk'
+  | 'dom-bloat'
+  | 'memory-leak';
+
+export interface PerformanceAnomaly {
+  id?: string;
+  category: PerformanceAnomalyCategory;
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  component?: string;
+  metricName: string;
+  value: number;
+  threshold: number;
+  unit: 'ms' | 'kb' | 'mb' | 'count' | 'score';
+  cause?: string;
+  suggestion: string;
+  changedProps?: string[];
+  timestamp: number;
+  metadata?: Record<string, any>;
+}
+
+export interface PerformanceWatcherConfig {
+  enabled?: boolean;
+  slowRenderMs?: number;
+  renderStormCount?: number;
+  renderStormWindowMs?: number;
+  longTaskMs?: number;
+  inpMs?: number;
+  largeChunkKb?: number;
+  slowChunkMs?: number;
+  domNodeThreshold?: number;
+  domCheckIntervalMs?: number;
+  memoryGrowthMb?: number;
+  memoryCheckIntervalMs?: number;
+  reportAnomalies?: boolean;
+  maxEntries?: number;
+}
+
 // Recovery strategies
 export type RecoveryStrategy = 
   | 'retry'
@@ -76,21 +122,26 @@ export interface ReporterConfig {
 export interface GuardianContextValue {
   reportError: (error: GuardianError) => void;
   reportAnomaly: (anomaly: LayoutAnomaly) => void;
+  reportPerformanceAnomaly?: (anomaly: PerformanceAnomaly) => void;
   triggerRecovery: (action: RecoveryAction) => void;
   clearIssues?: () => void;
   isRecovering: boolean;
   errorCount: number;
   anomalyCount: number;
+  performanceAnomalyCount?: number;
   errors?: GuardianError[];
   anomalies?: LayoutAnomaly[];
+  performanceAnomalies?: PerformanceAnomaly[];
   lastError?: GuardianError;
   lastAnomaly?: LayoutAnomaly;
+  lastPerformanceAnomaly?: PerformanceAnomaly;
   autoCorrectCount: number;
   lastAutoCorrect?: AutoCorrectAction;
   saveContentSnapshot?: () => void;
   triggerWhitePageFix?: () => void;
   triggerPageBreakFix?: (element: Element) => void;
   autofix?: AutofixConfig;
+  performanceConfig?: PerformanceWatcherConfig;
 }
 
 export interface GuardianDevOverlayProps {
@@ -160,8 +211,10 @@ export interface GuardianProviderProps {
       strategies?: AutoCorrectStrategy[];
     };
   };
+  performance?: PerformanceWatcherConfig;
   onError?: (error: GuardianError) => void;
   onAnomaly?: (anomaly: LayoutAnomaly) => void;
+  onPerformanceAnomaly?: (anomaly: PerformanceAnomaly) => void;
   onRecovery?: (action: RecoveryAction) => void;
   onAutoCorrect?: (action: AutoCorrectAction) => void;
 }

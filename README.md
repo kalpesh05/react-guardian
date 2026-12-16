@@ -25,6 +25,7 @@ Zero-config React Error Boundary built for **AI-generated React apps and human d
 | Loop-guarded `ChunkLoadError` reload recovery | ✅ | ❌ |
 | Batched error reporting (`Reporter`) | ✅ | ❌ |
 | Opt-in white-screen & layout anomaly detection (`react-safeguard/monitoring`) | ✅ | ❌ |
+| Opt-in render-trace, prop/context churn, INP & lazy-chunk monitoring with fix suggestions | ✅ | ❌ |
 | Next.js App Router (`'use client'`) & React 19 SSR-safe | ✅ | ✅ |
 
 ## Installation
@@ -346,6 +347,83 @@ function MyComponent() {
       <button onClick={handleSaveSnapshot}>Save Snapshot</button>
       <button onClick={handleFixWhitePage}>Fix White Page</button>
     </div>
+  );
+}
+```
+
+## Performance & Render Trace Monitoring (Opt-In)
+
+`react-safeguard` includes opt-in runtime performance monitoring that detects bottlenecks **and pairs each finding with a root cause, an actionable fix suggestion, and a 1-click "Copy AI Fix Prompt" button** in `GuardianDevOverlay`. Zero overhead when disabled.
+
+### 1. Enable Provider-Level Performance Monitoring
+
+```tsx
+import { GuardianProvider } from 'react-safeguard';
+import { GuardianDevOverlay } from 'react-safeguard/dev';
+
+<GuardianProvider
+  performance={{
+    enabled: true,
+    slowRenderMs: 16,       // Flag <RenderGuardian> commits slower than 16ms
+    renderStormCount: 10,   // Flag >= 10 renders within renderStormWindowMs
+    longTaskMs: 50,         // Flag main-thread Long Tasks (>50ms)
+    inpMs: 200,             // Flag slow click/input interactions (INP)
+    largeChunkKb: 250,      // Flag JS script chunks >= 250KB
+    slowChunkMs: 1000,      // Flag <LazyGuardian> chunks taking >= 1000ms
+    domNodeThreshold: 1500, // Flag unbounded list/table containers
+    memoryGrowthMb: 50,     // Flag JS heap growth >= 50MB (Chromium)
+    reportAnomalies: false, // Set true to forward anomalies to Reporter
+  }}
+  onPerformanceAnomaly={(anomaly) => {
+    console.log(anomaly.category, anomaly.cause, anomaly.suggestion);
+  }}
+>
+  <App />
+  <GuardianDevOverlay />
+</GuardianProvider>
+```
+
+### 2. Trace Slow Subtrees (`<RenderGuardian>`) & Re-Render Causes (`useRenderTrace`)
+
+```tsx
+import { RenderGuardian, useRenderTrace, useContextTrace } from 'react-safeguard/monitoring';
+
+function AuthProvider({ children }: { children: React.ReactNode }) {
+  const value = { user: 'ada' };
+  // Flags un-memoized Context value objects that force all consumers to re-render
+  useContextTrace('AuthContext', value);
+  return <>{children}</>;
+}
+
+function OrderTable(props: { filters: Record<string, unknown>; onSort: () => void }) {
+  // Flags unstable inline object/function references across rapid re-renders
+  useRenderTrace('OrderTable', props);
+
+  return <table>...</table>;
+}
+
+export function OrdersPage() {
+  return (
+    <RenderGuardian id="OrdersSection" slowRenderMs={16}>
+      <OrderTable filters={{ active: true }} onSort={() => {}} />
+    </RenderGuardian>
+  );
+}
+```
+
+### 3. Measure Code-Split Chunks (`<LazyGuardian>`)
+
+```tsx
+import React from 'react';
+import { LazyGuardian } from 'react-safeguard/monitoring';
+
+const ReportsChart = React.lazy(() => import('./ReportsChart'));
+
+export function Dashboard() {
+  return (
+    <LazyGuardian id="ReportsChart" slowChunkMs={800} fallback={<div>Loading chart...</div>}>
+      <ReportsChart />
+    </LazyGuardian>
   );
 }
 ```

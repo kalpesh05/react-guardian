@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-15
+
+### Added
+- **Opt-in Performance & Render-Trace Monitoring (`GuardianProvider` `performance` prop):**
+  - `<RenderGuardian>` (`React.Profiler` wrapper) for slow-render and render-storm detection with commit-phase loop protection.
+  - `useRenderTrace(componentName, props, options)` and `useContextTrace(contextName, value, options)` hooks to detect unstable prop/context object & function references across rapid re-renders.
+  - `<LazyGuardian>` (`<Suspense>` wrapper) to measure `React.lazy` chunk load latency and flag slow chunks.
+  - Extended `PerformanceMonitor` with slow interaction (INP), Long Animation Frame (`loaf`) script attribution, large JS chunk (`resource`), unbounded DOM list (`checkDomBloat`), and JS heap growth (`checkMemoryGrowth`) detection, plus `getPerformanceFixSuggestion()` and `formatPerformanceAIPrompt()`.
+  - Surfaced `PerformanceAnomaly` items with root causes, **Suggested Fix** callouts, and **Copy AI Fix Prompt** actions in `GuardianDevOverlay`, with optional `reportAnomalies` forwarding to `Reporter`.
+
 ## [1.3.0] - 2026-12-14
 
 ### Added

@@ -1,4 +1,4 @@
-import { GuardianError, GuardianErrorCategory } from '../types';
+import { GuardianError, GuardianErrorCategory, PerformanceAnomaly } from '../types';
 
 export interface FormatAIPromptOptions {
   boundaryName?: string;
@@ -198,6 +198,26 @@ export function formatAIPrompt(
   }
 
   return lines.join('\n');
+}
+
+/**
+ * Formats a PerformanceAnomaly into a concise, AI-agent-ready optimization prompt.
+ */
+export function formatPerformanceAIPrompt(anomaly: PerformanceAnomaly): string {
+  const lines: string[] = [
+    'Optimize this React performance bottleneck without changing unrelated behavior:',
+    '',
+    `- **Category:** ${anomaly.category} (${anomaly.severity})`,
+    anomaly.component ? `- **Component:** \`${anomaly.component}\`` : '',
+    `- **Metric:** ${anomaly.metricName} = ${anomaly.value}${anomaly.unit} (threshold: ${anomaly.threshold}${anomaly.unit})`,
+    anomaly.cause ? `- **Root Cause:** ${anomaly.cause}` : '',
+    anomaly.changedProps?.length
+      ? `- **Changed Props:** ${anomaly.changedProps.map((p) => `\`${p}\``).join(', ')}`
+      : '',
+    `- **Suggested Fix:** ${anomaly.suggestion}`,
+  ];
+
+  return lines.filter(Boolean).join('\n');
 }
 
 /**

@@ -1,8 +1,15 @@
 'use client';
 
-import { useCallback } from 'react';
-import { useGuardianContext } from './GuardianProvider';
-import { UseGuardianReturn, GuardianError, LayoutAnomaly, RecoveryAction } from './types';
+import { useCallback, useEffect, useRef } from 'react';
+import { useGuardianContext, useOptionalGuardianContext } from './GuardianProvider';
+import {
+  UseGuardianReturn,
+  GuardianError,
+  LayoutAnomaly,
+  RecoveryAction,
+  PerformanceAnomaly,
+} from './types';
+import { getPerformanceFixSuggestion } from './utils/performance';
 
 /**
  * Main hook for accessing Guardian functionality
@@ -297,6 +304,152 @@ export const usePerformanceMonitoring = () => {
   };
 };
 
+export interface RenderTraceOptions {
+  /** Override whether tracing is active (defaults to provider performance.enabled, or true in non-production). */
+  enabled?: boolean;
+  /** Number of renders within windowMs that triggers a render-storm anomaly (default: 8). */
+  stormCount?: number;
+  /** Sliding window in ms for render-storm detection (default: 1000ms). */
+  stormWindowMs?: number;
+  /** Cooldown in ms between repeated reports (default: 2000ms). */
+  cooldownMs?: number;
+  /** Optional callback invoked when unstable props or render storms are detected. */
+  onAnomaly?: (anomaly: PerformanceAnomaly) => void;
+}
+
+export interface RenderTraceResult {
+  renderCount: number;
+  changedProps: string[];
+  unstableRefProps: string[];
+}
+
+function areValuesEquivalent(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a === 'function' && typeof b === 'function') {
+    return a.name === b.name;
+  }
+  if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) {
+    try {
+      return JSON.stringify(a) === JSON.stringify(b);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Traces component re-renders, identifies which props changed (including unstable
+ * inline function/object references), and emits PerformanceAnomaly fix suggestions.
+ */
+export const useRenderTrace = (
+  componentName: string,
+  props?: Record<string, any>,
+  options?: RenderTraceOptions
+): RenderTraceResult => {
+  const ctx = useOptionalGuardianContext();
+  const perfConfig = ctx?.performanceConfig;
+  const isEnabled =
+    options?.enabled ??
+    perfConfig?.enabled ??
+    (process.env.NODE_ENV !== 'production');
+
+  const stormCount = options?.stormCount ?? perfConfig?.renderStormCount ?? 8;
+  const stormWindowMs = options?.stormWindowMs ?? perfConfig?.renderStormWindowMs ?? 1000;
+  const cooldownMs = options?.cooldownMs ?? 2000;
+
+  const renderCountRef = useRef(0);
+  const prevPropsRef = useRef<Record<string, any> | undefined>(undefined);
+  const timestampsRef = useRef<number[]>([]);
+  const lastReportedAtRef = useRef(0);
+  const suppressNextRenderRef = useRef(false);
+
+  if (suppressNextRenderRef.current) {
+    suppressNextRenderRef.current = false;
+  } else {
+    renderCountRef.current += 1;
+  }
+
+  const changedProps: string[] = [];
+  const unstableRefProps: string[] = [];
+
+  if (isEnabled && props && prevPropsRef.current) {
+    const allKeys = new Set([
+      ...Object.keys(prevPropsRef.current),
+      ...Object.keys(props),
+    ]);
+    allKeys.forEach((key) => {
+      const prevVal = prevPropsRef.current?.[key];
+      const nextVal = props[key];
+      if (!Object.is(prevVal, nextVal)) {
+        changedProps.push(key);
+        if (areValuesEquivalent(prevVal, nextVal)) {
+          unstableRefProps.push(key);
+        }
+      }
+    });
+  }
+
+  useEffect(() => {
+    if (!isEnabled) return;
+
+    prevPropsRef.current = props ? { ...props } : undefined;
+
+    const now = Date.now();
+    const windowStart = now - stormWindowMs;
+    const recent = timestampsRef.current.filter((t) => t >= windowStart);
+    recent.push(now);
+    timestampsRef.current = recent;
+
+    if (recent.length >= stormCount && now - lastReportedAtRef.current >= cooldownMs) {
+      lastReportedAtRef.current = now;
+      const hasUnstableRefs = unstableRefProps.length > 0;
+      const causeParts: string[] = [
+        `${componentName} re-rendered ${recent.length} times in ${stormWindowMs}ms`,
+      ];
+      if (unstableRefProps.length > 0) {
+        causeParts.push(`unstable refs on: ${unstableRefProps.join(', ')}`);
+      } else if (changedProps.length > 0) {
+        causeParts.push(`changed props: ${changedProps.join(', ')}`);
+      }
+
+      const anomaly: PerformanceAnomaly = {
+        category: 'render-storm',
+        severity: recent.length >= stormCount * 2 ? 'critical' : 'high',
+        component: componentName,
+        metricName: 'Re-Render Trace',
+        value: recent.length,
+        threshold: stormCount,
+        unit: 'count',
+        changedProps: changedProps.length > 0 ? [...changedProps] : undefined,
+        cause: causeParts.join(' — '),
+        suggestion: getPerformanceFixSuggestion('render-storm', {
+          component: componentName,
+          changedProps: unstableRefProps.length > 0 ? unstableRefProps : changedProps,
+          hasUnstableRefs,
+        }),
+        timestamp: now,
+        metadata: {
+          unstableRefProps: [...unstableRefProps],
+          renderCount: renderCountRef.current,
+        },
+      };
+
+      options?.onAnomaly?.(anomaly);
+      if (ctx?.reportPerformanceAnomaly) {
+        suppressNextRenderRef.current = true;
+        ctx.reportPerformanceAnomaly(anomaly);
+      }
+    }
+  });
+
+  return {
+    renderCount: renderCountRef.current,
+    changedProps,
+    unstableRefProps,
+  };
+};
+
 /**
  * Hook for auto-correct functionality
  */
@@ -327,6 +480,110 @@ export const useAutoCorrect = () => {
     saveContentSnapshot,
     triggerWhitePageFix,
     triggerPageBreakFix
+  };
+};
+
+export interface ContextTraceOptions {
+  /** Override whether context churn tracing is active (defaults to provider performance.enabled, or true in non-production). */
+  enabled?: boolean;
+  /** Number of unstable value reference changes within windowMs before flagging context-churn (default: 3). */
+  churnCount?: number;
+  /** Sliding window in ms for context-churn detection (default: 2000ms). */
+  windowMs?: number;
+  /** Cooldown in ms between repeated reports (default: 2000ms). */
+  cooldownMs?: number;
+  /** Optional callback invoked when context churn is detected. */
+  onAnomaly?: (anomaly: PerformanceAnomaly) => void;
+}
+
+export interface ContextTraceResult {
+  isUnstableValueRef: boolean;
+  unstableCount: number;
+}
+
+/**
+ * Monitors a React Context Provider's `value` prop for unstable object/function
+ * references that force all consumers to re-render unnecessarily.
+ */
+export const useContextTrace = (
+  contextName: string,
+  value: unknown,
+  options?: ContextTraceOptions
+): ContextTraceResult => {
+  const ctx = useOptionalGuardianContext();
+  const perfConfig = ctx?.performanceConfig;
+  const isEnabled =
+    options?.enabled ??
+    perfConfig?.enabled ??
+    (process.env.NODE_ENV !== 'production');
+
+  const churnCount = options?.churnCount ?? 3;
+  const windowMs = options?.windowMs ?? 2000;
+  const cooldownMs = options?.cooldownMs ?? 2000;
+
+  const prevValueRef = useRef<unknown>(undefined);
+  const hasPrevRef = useRef(false);
+  const timestampsRef = useRef<number[]>([]);
+  const lastReportedAtRef = useRef(0);
+  const suppressNextRenderRef = useRef(false);
+
+  const isUnstableValueRef =
+    isEnabled &&
+    hasPrevRef.current &&
+    !Object.is(prevValueRef.current, value) &&
+    areValuesEquivalent(prevValueRef.current, value);
+
+  useEffect(() => {
+    if (!isEnabled) return;
+    if (suppressNextRenderRef.current) {
+      suppressNextRenderRef.current = false;
+      prevValueRef.current = value;
+      hasPrevRef.current = true;
+      return;
+    }
+
+    const wasUnstable =
+      hasPrevRef.current &&
+      !Object.is(prevValueRef.current, value) &&
+      areValuesEquivalent(prevValueRef.current, value);
+
+    prevValueRef.current = value;
+    hasPrevRef.current = true;
+
+    if (!wasUnstable) return;
+
+    const now = Date.now();
+    const recent = timestampsRef.current.filter((t) => t >= now - windowMs);
+    recent.push(now);
+    timestampsRef.current = recent;
+
+    if (recent.length >= churnCount && now - lastReportedAtRef.current >= cooldownMs) {
+      lastReportedAtRef.current = now;
+      const anomaly: PerformanceAnomaly = {
+        category: 'context-churn',
+        severity: recent.length >= churnCount * 2 ? 'critical' : 'high',
+        component: contextName,
+        metricName: 'Context Value Churn',
+        value: recent.length,
+        threshold: churnCount,
+        unit: 'count',
+        cause: `${contextName} recreated an equivalent value object reference ${recent.length} times in ${windowMs}ms`,
+        suggestion: getPerformanceFixSuggestion('context-churn', { component: contextName }),
+        timestamp: now,
+        metadata: { windowMs },
+      };
+
+      options?.onAnomaly?.(anomaly);
+      if (ctx?.reportPerformanceAnomaly) {
+        suppressNextRenderRef.current = true;
+        ctx.reportPerformanceAnomaly(anomaly);
+      }
+    }
+  });
+
+  return {
+    isUnstableValueRef,
+    unstableCount: timestampsRef.current.length,
   };
 };
 

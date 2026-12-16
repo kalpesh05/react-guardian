@@ -40,11 +40,12 @@ export default withGuardian(App);
 - `SmartBoundary` (alias `SafeSection`) — Error boundary with `resetKeys`, `onReset`, error classification (`chunk-load`, `network`, `hydration`, `render`), rapid-crash circuit breaker, human insight (`Component`, `Page`, `Where`, `Technical Details`), and dev-mode **"Copy AI Fix Prompt"** button (`showAIPrompt?: boolean`).
 - `withGuardian(Component, providerProps?)` — Wraps a root component in `GuardianProvider` + `SmartBoundary`.
 - `withSmartBoundary(Component, boundaryProps?)` — Wraps an individual component in `SmartBoundary`.
-- `formatAIPrompt(error)` / `classifyError(error)` / `extractErrorInsight(error)` — Helpers for custom fallbacks and diagnostics.
+- `formatAIPrompt(error)` / `formatPerformanceAIPrompt(anomaly)` / `classifyError(error)` / `extractErrorInsight(error)` — Helpers for custom fallbacks and diagnostics.
+- `RenderGuardian`, `LazyGuardian`, `useRenderTrace`, `useContextTrace` — Opt-in render profiling, unstable prop/context reference tracing, and `React.lazy` chunk timing with actionable fix suggestions.
 
 ## Subpath Exports
-- `react-safeguard/dev`: `GuardianDevOverlay` (floating dev-only inspector pill with `Test Capture`, `Component`/`Page`/`Where` insights, `Show Stack`, `Copy for AI`, and `Clear`).
-- `react-safeguard/monitoring`: `LayoutWatcher`, `AutoCorrect`, `useLayoutMonitoring`, `useAutoCorrect`, `usePerformanceMonitoring` (all opt-in; `autoReload` defaults to `false`).
+- `react-safeguard/dev`: `GuardianDevOverlay` (floating dev-only inspector pill with `Test Capture`, `Component`/`Page`/`Where` insights, `Show Stack`, `Copy for AI`, performance **Suggested Fix** + **Copy AI Fix Prompt**, and `Clear`).
+- `react-safeguard/monitoring`: `LayoutWatcher`, `AutoCorrect`, `RenderGuardian`, `LazyGuardian`, `PerformanceMonitor`, `getPerformanceFixSuggestion`, `useLayoutMonitoring`, `useAutoCorrect`, `usePerformanceMonitoring`, `useRenderTrace`, `useContextTrace` (all opt-in; `autoReload` defaults to `false`).
 
 ## Agent Skill
 Ships an installable skill at `node_modules/react-safeguard/skills/react-safeguard/SKILL.md`.

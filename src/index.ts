@@ -12,6 +12,8 @@ export {
   useErrorReporting as useErrorReportingFromBoundary
 } from './SmartBoundary';
 export { GuardianDevOverlay } from './GuardianDevOverlay';
+export { RenderGuardian } from './RenderGuardian';
+export { LazyGuardian } from './LazyGuardian';
 
 // Hooks
 export { 
@@ -20,6 +22,8 @@ export {
   useLayoutMonitoring, 
   useRecovery, 
   usePerformanceMonitoring,
+  useRenderTrace,
+  useContextTrace,
   useAutoCorrect
 } from './useGuardian';
 
@@ -28,7 +32,8 @@ export { Reporter } from './Reporter';
 export { LayoutWatcher } from './LayoutWatcher';
 export { RecoveryEngine } from './RecoveryEngine';
 export { AutoCorrect } from './AutoCorrect';
-export { formatAIPrompt, classifyError, extractErrorInsight, getFixSuggestion } from './utils/aiPrompt';
+export { PerformanceMonitor, getPerformanceFixSuggestion } from './utils/performance';
+export { formatAIPrompt, formatPerformanceAIPrompt, classifyError, extractErrorInsight, getFixSuggestion } from './utils/aiPrompt';
 export {
   createFormaReporter,
   mapGuardianErrorToFormaPayload,
@@ -42,6 +47,15 @@ export type {
   FormaReporterOptions
 } from './adapters/forma';
 export type { ErrorInsight, FormatAIPromptOptions } from './utils/aiPrompt';
+export type { RenderGuardianProps } from './RenderGuardian';
+export type { LazyGuardianProps } from './LazyGuardian';
+export type {
+  RenderTraceOptions,
+  RenderTraceResult,
+  ContextTraceOptions,
+  ContextTraceResult,
+} from './useGuardian';
+export type { PerformanceConfig, PerformanceMetrics, PerformanceSuggestionContext } from './utils/performance';
 export type {
   GuardianError,
   GuardianErrorCategory,
@@ -50,6 +64,9 @@ export type {
   NetworkCaptureConfig,
   GuardianPreset,
   LayoutAnomaly,
+  PerformanceAnomaly,
+  PerformanceAnomalyCategory,
+  PerformanceWatcherConfig,
   RecoveryAction,
   RecoveryStrategy,
   ReporterConfig,
@@ -69,7 +86,7 @@ export type {
 } from './types';
 
 // Version
-export const VERSION = '1.6.3';
+export const VERSION = '1.7.0';
 
 // Default export for convenience
 // export default {

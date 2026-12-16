@@ -6,6 +6,7 @@ import {
   GuardianProviderProps, 
   GuardianError, 
   LayoutAnomaly, 
+  PerformanceAnomaly,
   RecoveryAction,
   AutoCorrectAction,
   GuardianPreset,
@@ -17,16 +18,20 @@ import { LayoutWatcher } from './LayoutWatcher';
 import { RecoveryEngine } from './RecoveryEngine';
 import { AutoCorrect } from './AutoCorrect';
 import { GuardianDevOverlay } from './GuardianDevOverlay';
+import { PerformanceMonitor } from './utils/performance';
 
 // Initial state
 interface GuardianState {
   errorCount: number;
   anomalyCount: number;
+  performanceAnomalyCount: number;
   isRecovering: boolean;
   lastError?: GuardianError;
   lastAnomaly?: LayoutAnomaly;
+  lastPerformanceAnomaly?: PerformanceAnomaly;
   errors: GuardianError[];
   anomalies: LayoutAnomaly[];
+  performanceAnomalies: PerformanceAnomaly[];
   autoCorrectCount: number;
   lastAutoCorrect?: AutoCorrectAction;
 }
@@ -34,9 +39,11 @@ interface GuardianState {
 const initialState: GuardianState = {
   errorCount: 0,
   anomalyCount: 0,
+  performanceAnomalyCount: 0,
   isRecovering: false,
   errors: [],
   anomalies: [],
+  performanceAnomalies: [],
   autoCorrectCount: 0
 };
 
@@ -44,6 +51,7 @@ const initialState: GuardianState = {
 type GuardianAction = 
   | { type: 'REPORT_ERROR'; payload: GuardianError }
   | { type: 'REPORT_ANOMALY'; payload: LayoutAnomaly }
+  | { type: 'REPORT_PERFORMANCE_ANOMALY'; payload: PerformanceAnomaly }
   | { type: 'START_RECOVERY'; payload: RecoveryAction }
   | { type: 'END_RECOVERY' }
   | { type: 'AUTO_CORRECT'; payload: AutoCorrectAction }
@@ -65,6 +73,14 @@ function guardianReducer(state: GuardianState, action: GuardianAction): Guardian
         anomalyCount: state.anomalyCount + 1,
         lastAnomaly: action.payload,
         anomalies: [...state.anomalies.slice(-99), action.payload] // Keep last 100 anomalies
+      };
+
+    case 'REPORT_PERFORMANCE_ANOMALY':
+      return {
+        ...state,
+        performanceAnomalyCount: state.performanceAnomalyCount + 1,
+        lastPerformanceAnomaly: action.payload,
+        performanceAnomalies: [...state.performanceAnomalies.slice(-99), action.payload]
       };
     
     case 'START_RECOVERY':
@@ -203,8 +219,10 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
   recovery,
   layoutWatcher,
   autoCorrect,
+  performance,
   onError,
   onAnomaly,
+  onPerformanceAnomaly,
   onRecovery,
   onAutoCorrect
 }) => {
@@ -214,11 +232,12 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
   const resolvedAutoCorrectEnabled = autoCorrect?.enabled ?? presetDefaults.autoCorrectEnabled;
   const resolvedCaptureNetwork = captureNetwork ?? presetDefaults.captureNetwork;
   const resolvedDevOverlay = devOverlay ?? presetDefaults.devOverlay;
+  const resolvedPerformanceEnabled = Boolean(performance?.enabled);
   const [state, dispatch] = useReducer(guardianReducer, initialState);
 
   // Keep latest callbacks in refs so long-lived service instances never hold stale closures
-  const callbacksRef = useRef({ onError, onAnomaly, onRecovery, onAutoCorrect });
-  callbacksRef.current = { onError, onAnomaly, onRecovery, onAutoCorrect };
+  const callbacksRef = useRef({ onError, onAnomaly, onPerformanceAnomaly, onRecovery, onAutoCorrect });
+  callbacksRef.current = { onError, onAnomaly, onPerformanceAnomaly, onRecovery, onAutoCorrect };
 
   // Lazily initialize services once per provider instance
   const reporterRef = useRef<Reporter | null>(null);
@@ -329,6 +348,25 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
       dispatch({ type: 'END_RECOVERY' });
     });
   }, []);
+
+  const reportPerformanceAnomaly = useCallback((anomaly: PerformanceAnomaly) => {
+    dispatch({ type: 'REPORT_PERFORMANCE_ANOMALY', payload: anomaly });
+    callbacksRef.current.onPerformanceAnomaly?.(anomaly);
+    if (performance?.reportAnomalies) {
+      reporterRef.current?.report({
+        message: `[perf:${anomaly.category}] ${anomaly.cause || anomaly.metricName} (${anomaly.value}${anomaly.unit})`,
+        category: 'render',
+        severity: 'warning',
+        source: 'manual',
+        timestamp: anomaly.timestamp,
+        url: typeof window !== 'undefined' ? window.location.href : undefined,
+        metadata: {
+          performanceAnomaly: true,
+          ...anomaly,
+        },
+      });
+    }
+  }, [performance?.reportAnomalies]);
 
   // Stop reporter on unmount to prevent timer leaks
   useEffect(() => {
@@ -727,6 +765,42 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
     };
   }, [resolvedAutoCorrectEnabled]);
 
+  // Start/stop opt-in PerformanceMonitor
+  useEffect(() => {
+    if (!resolvedPerformanceEnabled) return;
+
+    const monitor = new PerformanceMonitor({
+      enabled: true,
+      threshold: performance?.longTaskMs ?? 50,
+      maxEntries: performance?.maxEntries ?? 100,
+      longTaskMs: performance?.longTaskMs,
+      inpMs: performance?.inpMs,
+      largeChunkKb: performance?.largeChunkKb,
+      domNodeThreshold: performance?.domNodeThreshold,
+      domCheckIntervalMs: performance?.domCheckIntervalMs,
+      memoryGrowthMb: performance?.memoryGrowthMb,
+      memoryCheckIntervalMs: performance?.memoryCheckIntervalMs,
+      onAnomaly: (anomaly) => {
+        reportPerformanceAnomaly(anomaly);
+      },
+    });
+
+    return () => {
+      monitor.disconnect();
+    };
+  }, [
+    resolvedPerformanceEnabled,
+    performance?.longTaskMs,
+    performance?.inpMs,
+    performance?.largeChunkKb,
+    performance?.domNodeThreshold,
+    performance?.domCheckIntervalMs,
+    performance?.memoryGrowthMb,
+    performance?.memoryCheckIntervalMs,
+    performance?.maxEntries,
+    reportPerformanceAnomaly,
+  ]);
+
   const clearIssues = useCallback(() => {
     dispatch({ type: 'RESET_STATE' });
   }, []);
@@ -747,21 +821,26 @@ export const GuardianProvider: React.FC<GuardianProviderProps> = ({
   const contextValue: GuardianContextValue = {
     reportError,
     reportAnomaly,
+    reportPerformanceAnomaly,
     triggerRecovery,
     clearIssues,
     isRecovering: state.isRecovering,
     errorCount: state.errorCount,
     anomalyCount: state.anomalyCount,
+    performanceAnomalyCount: state.performanceAnomalyCount,
     errors: state.errors,
     anomalies: state.anomalies,
+    performanceAnomalies: state.performanceAnomalies,
     lastError: state.lastError,
     lastAnomaly: state.lastAnomaly,
+    lastPerformanceAnomaly: state.lastPerformanceAnomaly,
     autoCorrectCount: state.autoCorrectCount,
     lastAutoCorrect: state.lastAutoCorrect,
     saveContentSnapshot,
     triggerWhitePageFix,
     triggerPageBreakFix,
     autofix,
+    performanceConfig: performance,
   };
 
   const devOverlayProps: GuardianDevOverlayProps | null =

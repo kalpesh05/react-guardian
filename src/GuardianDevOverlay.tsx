@@ -2,8 +2,14 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useOptionalGuardianContext } from './GuardianProvider';
-import { AutofixSuggestion, GuardianDevOverlayProps, GuardianError, LayoutAnomaly } from './types';
-import { copyTextToClipboard, extractErrorInsight, formatAIPrompt, getFixSuggestion } from './utils/aiPrompt';
+import { AutofixSuggestion, GuardianDevOverlayProps, GuardianError, LayoutAnomaly, PerformanceAnomaly } from './types';
+import {
+  copyTextToClipboard,
+  extractErrorInsight,
+  formatAIPrompt,
+  formatPerformanceAIPrompt,
+  getFixSuggestion,
+} from './utils/aiPrompt';
 
 function formatAnomalyPrompt(anomaly: LayoutAnomaly): string {
   return [
@@ -171,7 +177,11 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
 
   const errors = ctx.errors ?? (ctx.lastError ? [ctx.lastError] : []);
   const anomalies = ctx.anomalies ?? (ctx.lastAnomaly ? [ctx.lastAnomaly] : []);
-  const totalIssues = ctx.errorCount + ctx.anomalyCount;
+  const performanceAnomalies: PerformanceAnomaly[] =
+    ctx.performanceAnomalies ??
+    (ctx.lastPerformanceAnomaly ? [ctx.lastPerformanceAnomaly] : []);
+  const totalIssues =
+    ctx.errorCount + ctx.anomalyCount + (ctx.performanceAnomalyCount ?? performanceAnomalies.length);
   const horizontalStyle = position === 'bottom-left' ? { left: '16px' } : { right: '16px' };
 
   const handleCopy = async (id: string, text: string) => {
@@ -879,6 +889,78 @@ export const GuardianDevOverlay: React.FC<GuardianDevOverlayProps> = ({
                         }}
                       >
                         {copiedId === id ? 'Copied!' : 'Copy for AI'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {performanceAnomalies.map((perf, idx) => {
+                const id = `perf-${perf.timestamp}-${idx}`;
+                return (
+                  <div
+                    key={id}
+                    style={{
+                      backgroundColor: '#1f2937',
+                      border: '1px solid #374151',
+                      borderLeft: `3px solid ${perf.severity === 'critical' || perf.severity === 'high' ? '#f97316' : '#38bdf8'}`,
+                      borderRadius: '6px',
+                      padding: '8px',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        marginBottom: '4px',
+                      }}
+                    >
+                      <strong style={{ color: '#7dd3fc' }}>
+                        Perf [{perf.category}] {perf.component ? `· ${perf.component}` : ''}
+                      </strong>
+                      <span style={{ color: '#fdba74', fontSize: '11px', whiteSpace: 'nowrap' }}>
+                        {perf.value}
+                        {perf.unit} (limit {perf.threshold}
+                        {perf.unit})
+                      </span>
+                    </div>
+
+                    {perf.cause && (
+                      <div style={{ color: '#e5e7eb', fontSize: '11px', marginBottom: '6px' }}>
+                        {perf.cause}
+                      </div>
+                    )}
+
+                    <div
+                      style={{
+                        fontSize: '11px',
+                        color: '#bae6fd',
+                        backgroundColor: 'rgba(14, 165, 233, 0.12)',
+                        border: '1px solid rgba(56, 189, 248, 0.3)',
+                        borderRadius: '4px',
+                        padding: '5px 7px',
+                        marginBottom: '6px',
+                      }}
+                    >
+                      <strong>Suggested Fix:</strong> {perf.suggestion}
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(id, formatPerformanceAIPrompt(perf))}
+                        style={{
+                          background: '#2563eb',
+                          color: '#ffffff',
+                          border: 'none',
+                          borderRadius: '4px',
+                          padding: '4px 8px',
+                          cursor: 'pointer',
+                          fontSize: '11px',
+                        }}
+                      >
+                        {copiedId === id ? 'Copied!' : 'Copy AI Fix Prompt'}
                       </button>
                     </div>
                   </div>
