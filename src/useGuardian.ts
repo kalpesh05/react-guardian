@@ -313,6 +313,8 @@ export interface RenderTraceOptions {
   stormWindowMs?: number;
   /** Cooldown in ms between repeated reports (default: 2000ms). */
   cooldownMs?: number;
+  /** Skip deep JSON.stringify prop comparisons; use O(N) top-level shallow key checks only. */
+  shallowOnly?: boolean;
   /** Optional callback invoked when unstable props or render storms are detected. */
   onAnomaly?: (anomaly: PerformanceAnomaly) => void;
 }
@@ -323,12 +325,38 @@ export interface RenderTraceResult {
   unstableRefProps: string[];
 }
 
-function areValuesEquivalent(a: unknown, b: unknown): boolean {
+function areShallowEqual(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (let i = 0; i < keysA.length; i++) {
+    const key = keysA[i];
+    if (!Object.prototype.hasOwnProperty.call(b, key) || !Object.is(a[key], b[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function areValuesEquivalent(a: unknown, b: unknown, shallowOnly = false): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a === 'function' && typeof b === 'function') {
     return a.name === b.name;
   }
   if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) {
+    if (shallowOnly) {
+      if (Array.isArray(a) && Array.isArray(b)) {
+        if (a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) {
+          if (!Object.is(a[i], b[i])) return false;
+        }
+        return true;
+      }
+      if (!Array.isArray(a) && !Array.isArray(b)) {
+        return areShallowEqual(a as Record<string, unknown>, b as Record<string, unknown>);
+      }
+      return false;
+    }
     try {
       return JSON.stringify(a) === JSON.stringify(b);
     } catch {
@@ -357,6 +385,7 @@ export const useRenderTrace = (
   const stormCount = options?.stormCount ?? perfConfig?.renderStormCount ?? 8;
   const stormWindowMs = options?.stormWindowMs ?? perfConfig?.renderStormWindowMs ?? 1000;
   const cooldownMs = options?.cooldownMs ?? 2000;
+  const shallowOnly = options?.shallowOnly ?? false;
 
   const renderCountRef = useRef(0);
   const prevPropsRef = useRef<Record<string, any> | undefined>(undefined);
@@ -383,7 +412,7 @@ export const useRenderTrace = (
       const nextVal = props[key];
       if (!Object.is(prevVal, nextVal)) {
         changedProps.push(key);
-        if (areValuesEquivalent(prevVal, nextVal)) {
+        if (areValuesEquivalent(prevVal, nextVal, shallowOnly)) {
           unstableRefProps.push(key);
         }
       }

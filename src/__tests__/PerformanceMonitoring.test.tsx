@@ -345,4 +345,40 @@ describe('Performance & Render Trace Monitoring', () => {
     const loafSuggestion = getPerformanceFixSuggestion('loaf', { scriptName: 'analytics.js' });
     expect(loafSuggestion).toContain('analytics.js');
   });
+
+  it('supports shallowOnly mode in useRenderTrace without JSON.stringify', () => {
+    const stringifySpy = jest.spyOn(JSON, 'stringify');
+    const unstableResults: string[][] = [];
+
+    const ShallowChild: React.FC<{ config: { a: number }; onClick: () => void }> = (props) => {
+      const trace = useRenderTrace('ShallowChild', props, {
+        enabled: true,
+        shallowOnly: true,
+        stormCount: 99,
+      });
+      unstableResults.push(trace.unstableRefProps);
+      return <span>{props.config.a}</span>;
+    };
+
+    const Parent: React.FC = () => {
+      const [tick, setTick] = useState(0);
+      return (
+        <div>
+          <ShallowChild config={{ a: 1 }} onClick={() => {}} />
+          <button type="button" onClick={() => setTick((t) => t + 1)}>
+            re-render:{tick}
+          </button>
+        </div>
+      );
+    };
+
+    render(<Parent />);
+    fireEvent.click(screen.getByRole('button'));
+
+    expect(stringifySpy).not.toHaveBeenCalled();
+    expect(unstableResults[unstableResults.length - 1]).toEqual(
+      expect.arrayContaining(['config', 'onClick'])
+    );
+    stringifySpy.mockRestore();
+  });
 });

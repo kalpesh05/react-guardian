@@ -86,7 +86,7 @@ export type {
 } from './types';
 
 // Version
-export const VERSION = '1.7.0';
+export const VERSION = '1.7.1';
 
 // Default export for convenience
 // export default {
