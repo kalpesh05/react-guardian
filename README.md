@@ -63,6 +63,51 @@ import { withGuardian } from 'react-safeguard';
 export default withGuardian(App);
 ```
 
+### 1-Prop Presets (`dev`, `nextjs`, `strict`) + Network Capture
+
+Use `preset="dev"` (for Vite/CRA/Webpack SPAs) or `preset="nextjs"` to enable console capture, `4xx`/`5xx`/CORS `fetch` & `XMLHttpRequest` capture, layout/white-page healing, and the floating Inspector in one prop — no second `<GuardianDevOverlay />` import required:
+
+```tsx
+<GuardianProvider preset="dev">
+  <SafeSection name="AppRoot">
+    <YourApp />
+  </SafeSection>
+</GuardianProvider>
+```
+
+Common React, Next.js, and network errors (`503`, `401`, `CORS`, `Hydration Mismatch`, `ChunkLoadError`, `Cannot read properties of undefined`) automatically display an offline **`Suggested Fix:`** hint inside the Inspector — **no API key needed**.
+
+### Local AI Fixer CLI (`npx react-safeguard dev`) — Zero Backend Files
+
+Want **`Explain & Fix`** inside the Inspector (**Root Cause + Code Diff + What You Learn + 1-click Apply Fix**) using your own **Gemini**, **OpenAI**, or **Anthropic** key?
+
+1. Start the local sidecar in your project root:
+   ```bash
+   GEMINI_API_KEY=your_key npx react-safeguard dev --allow-apply
+   # Or use OPENAI_API_KEY / ANTHROPIC_API_KEY (or --provider, --port, --model)
+   ```
+2. Connect your provider:
+   ```tsx
+   <GuardianProvider
+     preset="dev"
+     autofix={{ enabled: true, endpoint: 'http://localhost:4111/fix' }}
+   >
+     <App />
+   </GuardianProvider>
+   ```
+
+*(Using Next.js App Router or Express and prefer 1 terminal? Export `POST = createAutofixHandler({ provider: 'gemini', apiKey: process.env.GEMINI_API_KEY, allowApply: true })` from `react-safeguard/server` and pass `endpoint: '/api/guardian-fix'`.)*
+
+### Next.js App Router (`react-safeguard/next`)
+
+```tsx
+// app/error.tsx (or app/global-error.tsx)
+'use client';
+import { createNextErrorComponent } from 'react-safeguard/next';
+
+export default createNextErrorComponent();
+```
+
 ### How to Verify It's Working
 
 1. **Check Your Browser Console (Dev Mode):** As soon as `<GuardianProvider>` or `withGuardian(App)` mounts in development, it logs a confirmation message:
@@ -87,7 +132,10 @@ export default withGuardian(App);
 | `captureConsole` | Captures `console.error` & `console.warn` with stack traces (default `true`). Pass `false` or `{ error: true, warn: false }` to customize. | Optional (default `true`) |
 | `debug` | Prints the `[react-safeguard] Active...` confirmation in `console.info` during development (default `true` in `development`, `false` in production). | Optional |
 | `reporter` | Sends caught errors in batches to your backend endpoint (`{ endpoint, apiKey }`) or `customReporter`. | Optional |
-| `layoutWatcher` / `autoCorrect` | Opt-in DOM/layout anomaly & white-screen detection (`enabled: false` by default). | Optional |
+| `layoutWatcher` / `autoCorrect` | Opt-in DOM/layout anomaly & white-screen detection (`enabled: false` by default, enabled in `preset="dev"` / `"nextjs"`). | Optional |
+| `preset` | `'default' \| 'dev' \| 'nextjs' \| 'strict'` — turns on `captureNetwork`, `layoutWatcher`, `autoCorrect`, and inline `devOverlay` in one prop. | Optional |
+| `autofix` | `{ enabled: true, endpoint: 'http://localhost:4111/fix' }` — enables **`Explain & Fix`** (**Root Cause + Diff + What You Learn + Apply Fix**) via `npx react-safeguard dev` or `react-safeguard/server`. | Optional |
+| `useRenderTrace(..., { shallowOnly: true })` | Uses fast `O(N)` top-level `Object.is` shallow checks instead of `JSON.stringify` for large component trees. | Optional |
 
 ### What is `resetKeys`? (Optional)
 
